@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Promotional Post Event v0.1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "replay_run_id",
+    "post_id",
+    "post_text",
+    "content_type",
+    "media_paths",
+    "ingested_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "0.1.0" },
+    "event_id": { "$ref": "#/definitions/nonEmptyString" },
+    "replay_run_id": { "$ref": "#/definitions/nonEmptyString" },
+    "post_id": { "$ref": "#/definitions/nonEmptyString" },
+    "post_text": { "$ref": "#/definitions/nonEmptyString" },
+    "content_type": { "type": "string", "enum": ["text", "text_image", "text_video"] },
+    "media_paths": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/nonEmptyString" }
+    },
+    "ingested_at": { "$ref": "#/definitions/timestamp" },
+    "source_post_id": { "$ref": "#/definitions/nonEmptyString" },
+    "platform": { "$ref": "#/definitions/nonEmptyString" },
+    "post_date": { "$ref": "#/definitions/timestamp" },
+    "post_url": { "$ref": "#/definitions/url" },
+    "publisher_id": { "$ref": "#/definitions/nonEmptyString" },
+    "publisher_name": { "$ref": "#/definitions/nonEmptyString" },
+    "publisher_url": { "$ref": "#/definitions/url" },
+    "like_count": { "$ref": "#/definitions/interactionCount" },
+    "comment_count": { "$ref": "#/definitions/interactionCount" },
+    "share_count": { "$ref": "#/definitions/interactionCount" },
+    "view_count": { "$ref": "#/definitions/interactionCount" },
+    "landing_page_url": { "$ref": "#/definitions/url" },
+    "crawled_at": { "$ref": "#/definitions/timestamp" }
+  },
+  "if": {
+    "properties": {
+      "content_type": { "const": "text" }
+    }
+  },
+  "then": {
+    "properties": {
+      "media_paths": { "type": "array", "maxItems": 0 }
+    }
+  },
+  "else": {
+    "properties": {
+      "media_paths": { "type": "array", "minItems": 1 }
+    }
+  },
+  "additionalProperties": true,
+  "definitions": {
+    "nonEmptyString": { "type": "string", "minLength": 1 },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "url": { "type": "string", "format": "uri" },
+    "interactionCount": { "type": "integer", "minimum": 0 }
+  }
+}
