@@ -1,0 +1,5 @@
+# Mỗi dòng một nguồn. Dòng bắt đầu bằng # bị bỏ qua.
+# YouTube search: ytsearchN:<từ khóa>
+# TikTok: dán URL video hoặc URL user (https://www.tiktok.com/@<user>)
+# Facebook: dán URL video/reel công khai (bài chỉ có chữ/ảnh yt-dlp không lấy được).
+# Quảng cáo Facebook: dùng ad_library.py (tìm theo từ khóa trên Meta Ad Library, ghi thẳng vào posts.jsonl).
