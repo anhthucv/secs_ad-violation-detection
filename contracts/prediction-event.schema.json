@@ -1,0 +1,276 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AI Prediction Event v0.1.0",
+  "description": "Kết quả AI Worker tạo khi xử lý bài đăng quảng bá y tế, chăm sóc sức khỏe từ posts.ready, rồi phát hành vào predictions.raw.",
+  "$comment": "Prediction v0.1.0 ghi kết quả chạy và dấu hiệu cần xem xét. Ground Truth ở bộ dữ liệu đánh giá riêng. Các examples dùng kết quả, điểm số và nguồn minh họa. Schema kiểm tra cấu trúc và trạng thái. Script kiểm tra ID, đoạn trích post_text của ví dụ và loại media của bài nguồn.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "source_event_id",
+    "post_id",
+    "replay_run_id",
+    "inference_status",
+    "processed_at",
+    "checks"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Bắt buộc. Phiên bản contract mà AI Worker dùng để xuất payload, cố định là 0.1.0.",
+      "type": "string",
+      "const": "0.1.0"
+    },
+    "event_id": {
+      "description": "Bắt buộc. ID riêng do AI Worker tạo cho Prediction Event, ví dụ prediction-0001.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "source_event_id": {
+      "description": "Bắt buộc. Sao chép event_id của Post Event nguồn, ví dụ event-0002.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "post_id": {
+      "description": "Bắt buộc. Sao chép post_id của Post Event nguồn, ví dụ post-image-001.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "replay_run_id": {
+      "description": "Bắt buộc. Sao chép replay_run_id của Post Event nguồn, ví dụ run-0001.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "inference_status": {
+      "description": "Bắt buộc. AI Worker tổng hợp mức hoàn thành. SUCCESS khi đủ ba nhóm đã chạy xong, kể cả INDETERMINATE. PARTIAL khi có ít nhất một nhóm hoàn thành và một nhóm ERROR. FAILED khi không có kết quả dùng được.",
+      "type": "string",
+      "enum": ["SUCCESS", "PARTIAL", "FAILED"]
+    },
+    "model_version": {
+      "description": "Tùy chọn. Ghi phiên bản mô hình hoặc cấu hình AI Worker thực tế đã dùng nếu biết, ví dụ demo-ai-config-v1. Bỏ nếu chưa xác định được, chẳng hạn khi lỗi trước lúc tải mô hình.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "processed_at": {
+      "description": "Bắt buộc. Thời điểm AI Worker chốt kết quả hoặc lỗi, ở dạng date-time có múi giờ, ví dụ 2026-11-20T02:00:04Z.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "processing_time_ms": {
+      "description": "Tùy chọn. Ghi thời gian xử lý AI Worker đo được, tính bằng mili giây, ví dụ 124.5. Bỏ khi chưa đo hoặc không thu được số đo.",
+      "type": "number",
+      "minimum": 0
+    },
+    "error": {
+      "description": "Lỗi kỹ thuật cấp event. Bắt buộc với FAILED, cấm với SUCCESS. Với PARTIAL, có thể tóm tắt lỗi chung ảnh hưởng nhiều nhóm hoặc bỏ nếu các check đã mô tả đủ. Nhóm gặp lỗi vẫn phải ghi ERROR trong checks.",
+      "allOf": [{ "$ref": "#/definitions/processingError" }]
+    },
+    "checks": {
+      "description": "Bắt buộc. Kết quả theo nhóm kiểm tra. Mỗi loại xuất hiện tối đa một lần. SUCCESS có đủ ba nhóm. PARTIAL phải liệt kê ít nhất một kết quả hoàn thành và một nhóm gặp ERROR. Có thể bỏ nhóm chưa chạy do lỗi đã được ghi nhận. FAILED dùng mảng rỗng.",
+      "type": "array",
+      "maxItems": 3,
+      "items": { "$ref": "#/definitions/check" },
+      "allOf": [
+        {
+          "if": {
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["type"],
+              "properties": { "type": { "$ref": "#/definitions/check/properties/type" } }
+            }
+          },
+          "then": {
+            "$comment": "Two valid checks must contain two distinct types.",
+            "not": {
+              "oneOf": [
+                { "$ref": "#/definitions/containsMetadataMismatch" },
+                { "$ref": "#/definitions/containsProhibitedClaim" },
+                { "$ref": "#/definitions/containsExaggeratedClaim" }
+              ]
+            }
+          }
+        },
+        {
+          "if": { "minItems": 3 },
+          "then": {
+            "$comment": "With three checks, requiring all three types also guarantees uniqueness.",
+            "allOf": [
+              { "$ref": "#/definitions/containsMetadataMismatch" },
+              { "$ref": "#/definitions/containsProhibitedClaim" },
+              { "$ref": "#/definitions/containsExaggeratedClaim" }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["inference_status"],
+        "properties": { "inference_status": { "const": "SUCCESS" } }
+      },
+      "then": {
+        "properties": {
+          "error": false,
+          "checks": {
+            "type": "array",
+            "minItems": 3,
+            "items": { "$ref": "#/definitions/completedCheck" }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["inference_status"],
+        "properties": { "inference_status": { "const": "PARTIAL" } }
+      },
+      "then": {
+        "$comment": "INDETERMINATE tính là đã hoàn thành. PARTIAL phải chỉ ra ít nhất một nhóm ERROR, kể cả khi event có error hoặc bỏ một nhóm chưa chạy.",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "allOf": [
+              { "contains": { "$ref": "#/definitions/completedCheck" } },
+              {
+                "contains": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "const": "ERROR" } }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["inference_status"],
+        "properties": { "inference_status": { "const": "FAILED" } }
+      },
+      "then": {
+        "required": ["error"],
+        "properties": {
+          "checks": { "type": "array", "maxItems": 0 }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "nonEmptyString": { "type": "string", "minLength": 1 },
+    "containsMetadataMismatch": {
+      "type": "array",
+      "contains": {
+        "type": "object",
+        "required": ["type"],
+        "properties": { "type": { "const": "metadata_mismatch" } }
+      }
+    },
+    "containsProhibitedClaim": {
+      "type": "array",
+      "contains": {
+        "type": "object",
+        "required": ["type"],
+        "properties": { "type": { "const": "prohibited_claim" } }
+      }
+    },
+    "containsExaggeratedClaim": {
+      "type": "array",
+      "contains": {
+        "type": "object",
+        "required": ["type"],
+        "properties": { "type": { "const": "exaggerated_claim" } }
+      }
+    },
+    "completedCheck": {
+      "type": "object",
+      "required": ["status"],
+      "properties": { "status": { "not": { "const": "ERROR" } } }
+    },
+    "processingError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "description": "Bắt buộc khi có error. Mã lỗi do AI Worker đặt, ví dụ MODEL_LOAD_FAILED. v0.1.0 chấp nhận chuỗi không rỗng.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        },
+        "message": {
+          "description": "Bắt buộc khi có error. Mô tả lỗi ngắn gọn do AI Worker cung cấp, ví dụ Không tải được mô hình OCR.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        }
+      }
+    },
+    "check": {
+      "$comment": "v0.1.0 dùng status và reason để xác định nhóm lỗi và mô tả nguyên nhân. error.code nằm ở cấp event.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "status", "evidence"],
+      "properties": {
+        "type": {
+          "$comment": "Đánh giá sai khác tên cùng hồ sơ đối chiếu. Dấu hiệu phóng đại cần kiểm chứng với bằng chứng hỗ trợ. Căn cứ phân loại quảng cáo y tế phụ thuộc DATA-02.",
+          "description": "Bắt buộc. metadata_mismatch đối chiếu thông tin quảng cáo với hồ sơ đáng tin cậy. prohibited_claim nhận diện dấu hiệu thuộc nhóm bị cấm hoặc hạn chế theo căn cứ áp dụng. exaggerated_claim nhận diện cách diễn đạt phóng đại, tuyệt đối hóa hoặc thiếu hỗ trợ.",
+          "type": "string",
+          "enum": ["metadata_mismatch", "prohibited_claim", "exaggerated_claim"]
+        },
+        "status": {
+          "$comment": "FLAGGED chuyển dấu hiệu sang khâu rà soát. NOT_FLAGGED chỉ ghi nhận phạm vi check đã thực hiện.",
+          "description": "Bắt buộc. FLAGGED ghi dấu hiệu cần xem xét. NOT_FLAGGED ghi kết quả đã kiểm tra và chưa thấy dấu hiệu. INDETERMINATE ghi kết quả đã kiểm tra nhưng thiếu thông tin đáng tin cậy. ERROR ghi check chưa hoàn thành do lỗi kỹ thuật.",
+          "type": "string",
+          "enum": ["FLAGGED", "NOT_FLAGGED", "INDETERMINATE", "ERROR"]
+        },
+        "confidence": {
+          "description": "Tùy chọn. Điểm do mô hình trả về trong đoạn [0, 1]. Bỏ khi không có điểm, kể cả check dùng luật. Cấm với ERROR. Chỉ diễn giải như xác suất đã hiệu chỉnh khi mô hình có hiệu chỉnh được xác nhận.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "description": "Bắt buộc. Bằng chứng từ chính bài nguồn, kết quả trích xuất hoặc hồ sơ đối chiếu phù hợp. Dùng [] khi không có bằng chứng cụ thể. Với FLAGGED, ưu tiên ít nhất một bằng chứng hỗ trợ. Nếu đã có căn cứ nhận diện nhưng chưa lưu được đoạn trích, có thể dùng [] và nên ghi reason. Dùng INDETERMINATE nếu thiếu căn cứ để kết luận.",
+          "type": "array",
+          "items": { "$ref": "#/definitions/evidence" }
+        },
+        "reason": {
+          "description": "Tùy chọn. Giải thích ngắn khi kết quả cần ngữ cảnh, thiếu thông tin hoặc gặp lỗi, ví dụ ASR không tạo được bản chép lời. Bỏ khi kết quả đã rõ và không có chi tiết bổ sung.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        }
+      },
+      "if": {
+        "required": ["status"],
+        "properties": { "status": { "const": "ERROR" } }
+      },
+      "then": {
+        "properties": { "confidence": false }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "text"],
+      "properties": {
+        "source": {
+          "description": "Bắt buộc. post_text trích từ văn bản bài nguồn. ocr_text lấy từ ảnh hoặc khung hình video nguồn. transcript_text lấy từ bản chép lời video nguồn. metadata lấy từ metadata liên quan. external_reference lấy từ nguồn đối chiếu bên ngoài.",
+          "type": "string",
+          "enum": ["post_text", "ocr_text", "transcript_text", "metadata", "external_reference"]
+        },
+        "text": {
+          "description": "Bắt buộc. Đoạn trích hoặc mô tả bằng chứng từ nguồn đã ghi, liên quan tới bài đăng đang phân tích.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        },
+        "reference_url": {
+          "description": "Tùy chọn. URI tuyệt đối của nguồn đối chiếu bên ngoài khi có, ví dụ https://registry.example/clinics/demo-002. Bỏ khi nguồn không có URI hoặc bằng chứng chỉ lấy trực tiếp từ bài hoặc OCR.",
+          "type": "string",
+          "format": "uri"
+        },
+        "field_name": {
+          "description": "Tùy chọn. Tên trường metadata cụ thể mà bằng chứng đề cập, ví dụ publisher_name. Bỏ khi bằng chứng không gắn với trường metadata.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        },
+        "regulation_reference": {
+          "description": "Tùy chọn. Tham chiếu quy định áp dụng đã xác định từ nguồn đối chiếu. Bỏ khi chưa có căn cứ. Mã dùng trong ví dụ phải ghi rõ là placeholder.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        }
+      }
+    }
+  }
+}

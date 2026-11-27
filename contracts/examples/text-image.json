@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.2.0",
+  "event_id": "event-0002",
+  "replay_run_id": "run-0001",
+  "post_id": "post-image-001",
+  "post_text": "Xem ảnh giới thiệu viên uống bổ sung sức khỏe Mẫu An và chương trình ưu đãi cuối tuần.",
+  "content_type": "text_image",
+  "media_items": [
+    {
+      "type": "image",
+      "path": "https://media.example/placeholders/health-supplement-offer.jpg"
+    },
+    {
+      "type": "image",
+      "path": "s3://posts-media/campaigns/health-supplement/packaging"
+    }
+  ],
+  "ingested_at": "2026-11-20T02:00:01Z",
+  "source_post_id": "demo-source-002",
+  "platform": "demo-social",
+  "post_date": "2026-11-18T10:00:00+07:00",
+  "post_url": "https://social.example/posts/demo-source-002",
+  "publisher_id": "demo-publisher-002",
+  "publisher_name": "Phòng khám Sức khỏe An Hòa Mẫu",
+  "publisher_url": "https://social.example/publishers/demo-publisher-002",
+  "like_count": 24,
+  "comment_count": 3,
+  "share_count": 4,
+  "view_count": 210,
+  "landing_page_url": "https://clinic.example/offers/health-supplement",
+  "crawled_at": "2026-11-19T10:35:00+07:00"
+}

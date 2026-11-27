@@ -1,0 +1,54 @@
+{
+  "schema_version": "0.1.0",
+  "event_id": "prediction-0001",
+  "source_event_id": "event-0002",
+  "post_id": "post-image-001",
+  "replay_run_id": "run-0001",
+  "inference_status": "SUCCESS",
+  "model_version": "demo-ai-config-v1",
+  "processed_at": "2026-11-20T02:00:04Z",
+  "processing_time_ms": 124.5,
+  "checks": [
+    {
+      "type": "metadata_mismatch",
+      "status": "FLAGGED",
+      "evidence": [
+        {
+          "source": "metadata",
+          "field_name": "publisher_name",
+          "text": "Tài khoản hiển thị tên Phòng khám Sức khỏe An Hòa Mẫu, còn ảnh ghi Phòng khám Sức khỏe An Bình Mẫu."
+        },
+        {
+          "source": "external_reference",
+          "text": "Hồ sơ đối chiếu giả định ghi tên Phòng khám Sức khỏe An Hòa Mẫu cho cơ sở được quảng bá.",
+          "reference_url": "https://registry.example/clinics/demo-002"
+        }
+      ],
+      "reason": "Hồ sơ đối chiếu minh họa và tài khoản cùng ghi tên An Hòa, trong khi ảnh quảng bá ghi An Bình."
+    },
+    {
+      "type": "prohibited_claim",
+      "status": "FLAGGED",
+      "evidence": [
+        {
+          "source": "ocr_text",
+          "text": "Viên uống Mẫu An chữa khỏi hoàn toàn bệnh tiểu đường.",
+          "regulation_reference": "DEMO-REG-01 (placeholder minh họa, không phải mã quy định thật)"
+        }
+      ],
+      "reason": "Tình huống minh họa để rà soát tuyên bố điều trị bệnh của sản phẩm bổ sung."
+    },
+    {
+      "type": "exaggerated_claim",
+      "status": "FLAGGED",
+      "confidence": 0.8,
+      "evidence": [
+        {
+          "source": "ocr_text",
+          "text": "Hiệu quả 100% với mọi người dùng."
+        }
+      ],
+      "reason": "Cụm từ tuyệt đối là dấu hiệu phóng đại cần đối chiếu với bằng chứng hỗ trợ."
+    }
+  ]
+}

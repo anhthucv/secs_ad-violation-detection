@@ -1,12 +1,15 @@
 {
-  "schema_version": "0.1.0",
+  "schema_version": "0.2.0",
   "event_id": "event-0001",
-  "replay_run_id": "replay-demo-001",
+  "replay_run_id": "run-0001",
   "post_id": "post-text-001",
-  "post_text": "Ưu đãi 15% cho đơn hàng cà phê đầu tiên trong tuần này.",
+  "post_text": "Đặt lịch khám mắt định kỳ tại Phòng khám Mắt An Hòa Mẫu trong tuần này.",
   "content_type": "image",
-  "media_paths": [
-    "https://media.example/placeholders/unsupported-content.jpg"
+  "media_items": [
+    {
+      "type": "image",
+      "path": "https://media.example/placeholders/unsupported-content.jpg"
+    }
   ],
   "ingested_at": "2026-11-20T02:00:00Z"
 }

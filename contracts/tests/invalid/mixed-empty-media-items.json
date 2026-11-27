@@ -1,0 +1,10 @@
+{
+  "schema_version": "0.2.0",
+  "event_id": "event-0004",
+  "replay_run_id": "run-0001",
+  "post_id": "post-image-video-001",
+  "post_text": "Xem ảnh và video giới thiệu dịch vụ khám răng định kỳ tại Phòng khám Nha khoa Mẫu.",
+  "content_type": "text_image_video",
+  "media_items": [],
+  "ingested_at": "2026-11-20T02:00:03Z"
+}

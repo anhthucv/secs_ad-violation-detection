@@ -9,5 +9,9 @@ run_ajv() {
 }
 
 run_ajv compile
-run_ajv test --valid -d 'examples/minimal/*.json' -d 'examples/full/*.json'
-run_ajv test --invalid -d 'tests/invalid/*.json'
+run_ajv test --valid -d 'examples/*.json' -d 'tests/valid-post/*.json'
+if ! diagnostics=$(run_ajv test --invalid --errors=line -d 'tests/invalid/*.json'); then
+  printf '%s\n' "$diagnostics"
+  exit 1
+fi
+printf '%s\n' "$diagnostics" | node tests/check-post-contract.cjs

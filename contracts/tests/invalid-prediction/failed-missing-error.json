@@ -1,0 +1,10 @@
+{
+  "schema_version": "0.1.0",
+  "event_id": "prediction-0005",
+  "source_event_id": "event-0002",
+  "post_id": "post-image-001",
+  "replay_run_id": "run-0001",
+  "inference_status": "FAILED",
+  "processed_at": "2026-11-20T02:00:07Z",
+  "checks": []
+}

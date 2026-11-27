@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.2.0",
+  "event_id": "event-0006",
+  "replay_run_id": "run-0001",
+  "post_id": "post-image-002",
+  "post_text": "Xem các ảnh giới thiệu sản phẩm bổ sung sức khỏe Mẫu An.",
+  "content_type": "text_image",
+  "media_items": [
+    {
+      "type": "image",
+      "path": "https://media.example/placeholders/health-supplement-offer.jpg"
+    },
+    {
+      "type": "image",
+      "path": "campaigns/health-supplement/packaging"
+    }
+  ],
+  "ingested_at": "2026-11-20T02:00:01Z"
+}

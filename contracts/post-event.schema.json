@@ -1,6 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Promotional Post Event v0.1.0",
+  "title": "Promotional Post Event v0.2.0",
+  "description": "Bài đăng quảng bá sản phẩm hoặc dịch vụ y tế, chăm sóc sức khỏe do Replay Producer phát hành vào posts.raw từ dataset. Khuyến mại hoặc giới thiệu dịch vụ đều thuộc phạm vi, kể cả bài đăng không tài trợ.",
+  "$comment": "DATA-01 định nghĩa mapping đầu vào. Data Adapter chỉ chuyển dữ liệu phục vụ inference từ dataset. Giữ Ground Truth và nhãn đánh giá riêng. Chặn các khóa nhãn và kết quả AI đã nhận diện ở cấp gốc. Adapter chịu trách nhiệm loại nhãn dưới tên khác hoặc bên trong metadata mở rộng. Media được tham chiếu bằng URI hoặc đường dẫn lưu trữ, tệp nằm ngoài Kafka. v0.2.0 dùng media_items và từ chối khóa media_paths của v0.1.0.",
   "type": "object",
   "required": [
     "schema_version",
@@ -9,52 +11,206 @@
     "post_id",
     "post_text",
     "content_type",
-    "media_paths",
+    "media_items",
     "ingested_at"
   ],
   "properties": {
-    "schema_version": { "type": "string", "const": "0.1.0" },
-    "event_id": { "$ref": "#/definitions/nonEmptyString" },
-    "replay_run_id": { "$ref": "#/definitions/nonEmptyString" },
-    "post_id": { "$ref": "#/definitions/nonEmptyString" },
-    "post_text": { "$ref": "#/definitions/nonEmptyString" },
-    "content_type": { "type": "string", "enum": ["text", "text_image", "text_video"] },
-    "media_paths": {
-      "type": "array",
-      "items": { "$ref": "#/definitions/nonEmptyString" }
+    "schema_version": {
+      "description": "Bắt buộc. Phiên bản payload Post Event, cố định là 0.2.0.",
+      "type": "string", "const": "0.2.0"
     },
-    "ingested_at": { "$ref": "#/definitions/timestamp" },
-    "source_post_id": { "$ref": "#/definitions/nonEmptyString" },
-    "platform": { "$ref": "#/definitions/nonEmptyString" },
-    "post_date": { "$ref": "#/definitions/timestamp" },
-    "post_url": { "$ref": "#/definitions/url" },
-    "publisher_id": { "$ref": "#/definitions/nonEmptyString" },
-    "publisher_name": { "$ref": "#/definitions/nonEmptyString" },
-    "publisher_url": { "$ref": "#/definitions/url" },
-    "like_count": { "$ref": "#/definitions/interactionCount" },
-    "comment_count": { "$ref": "#/definitions/interactionCount" },
-    "share_count": { "$ref": "#/definitions/interactionCount" },
-    "view_count": { "$ref": "#/definitions/interactionCount" },
-    "landing_page_url": { "$ref": "#/definitions/url" },
-    "crawled_at": { "$ref": "#/definitions/timestamp" }
-  },
-  "if": {
-    "properties": {
-      "content_type": { "const": "text" }
+    "event_id": {
+      "description": "Bắt buộc. ID riêng của Post Event do Replay Producer tạo. Prediction Event sao chép vào source_event_id.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "replay_run_id": {
+      "description": "Bắt buộc. ID phiên phát lại do Replay Producer gán, ví dụ run-0001.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "post_id": {
+      "description": "Bắt buộc. ID bài đăng trong dataset sau khi Data Adapter chuẩn hóa, ví dụ post-image-001.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "post_text": {
+      "description": "Bắt buộc. Văn bản quảng bá y tế hoặc chăm sóc sức khỏe lấy từ bài đăng nguồn.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "content_type": {
+      "description": "Bắt buộc. Loại nội dung do Data Adapter xác định. text không có media, text_image có một hoặc nhiều ảnh, text_video có một hoặc nhiều video, text_image_video có ít nhất một ảnh và một video.",
+      "type": "string", "enum": ["text", "text_image", "text_video", "text_image_video"]
+    },
+    "media_items": {
+      "description": "Bắt buộc. Giữ nguyên thứ tự media xuất hiện trong bài đăng nguồn. Mỗi phần tử ghi loại media và URI hoặc đường dẫn lưu trữ. Dùng [] cho bài chỉ có văn bản.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/mediaItem" }
+    },
+    "ingested_at": {
+      "description": "Bắt buộc. Thời điểm Replay Producer đưa bài vào luồng, dạng date-time có múi giờ.",
+      "allOf": [{ "$ref": "#/definitions/timestamp" }]
+    },
+    "source_post_id": {
+      "description": "Tùy chọn. ID gốc trên nền tảng khi dataset ghi nhận. Bỏ khi chưa biết ID gốc.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "platform": {
+      "description": "Tùy chọn. Tên nền tảng nguồn khi dataset xác định được. Bỏ khi chưa biết nguồn.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "post_date": {
+      "description": "Tùy chọn. Thời điểm đăng gốc dạng date-time có múi giờ. Bỏ khi dataset thiếu thời điểm hoặc múi giờ đáng tin cậy.",
+      "allOf": [{ "$ref": "#/definitions/timestamp" }]
+    },
+    "post_url": {
+      "description": "Tùy chọn. URI tuyệt đối của bài đăng gốc khi dataset có địa chỉ. Bỏ khi chưa ghi nhận.",
+      "allOf": [{ "$ref": "#/definitions/url" }]
+    },
+    "publisher_id": {
+      "description": "Tùy chọn. ID tài khoản đăng bài khi dataset thu thập được. Bỏ khi chưa biết ID tài khoản.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "publisher_name": {
+      "description": "Tùy chọn. Tên hiển thị của tài khoản đăng bài khi dataset ghi nhận. Bỏ khi thiếu tên nguồn.",
+      "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+    },
+    "publisher_url": {
+      "description": "Tùy chọn. URI tuyệt đối của hồ sơ tài khoản đăng bài. Bỏ khi dataset thiếu địa chỉ.",
+      "allOf": [{ "$ref": "#/definitions/url" }]
+    },
+    "like_count": {
+      "description": "Tùy chọn. Số lượt thích quan sát được tại lúc thu thập. Dùng 0 khi quan sát được số 0, bỏ trường khi thiếu số liệu.",
+      "allOf": [{ "$ref": "#/definitions/interactionCount" }]
+    },
+    "comment_count": {
+      "description": "Tùy chọn. Số bình luận quan sát được tại lúc thu thập. Dùng 0 khi quan sát được số 0, bỏ trường khi thiếu số liệu.",
+      "allOf": [{ "$ref": "#/definitions/interactionCount" }]
+    },
+    "share_count": {
+      "description": "Tùy chọn. Số lượt chia sẻ quan sát được tại lúc thu thập. Dùng 0 khi quan sát được số 0, bỏ trường khi thiếu số liệu.",
+      "allOf": [{ "$ref": "#/definitions/interactionCount" }]
+    },
+    "view_count": {
+      "description": "Tùy chọn. Số lượt xem quan sát được tại lúc thu thập. Dùng 0 khi quan sát được số 0, bỏ trường khi thiếu số liệu.",
+      "allOf": [{ "$ref": "#/definitions/interactionCount" }]
+    },
+    "landing_page_url": {
+      "description": "Tùy chọn. URI tuyệt đối của trang đích được bài đăng quảng bá. Bỏ khi bài không dẫn tới trang đích hoặc dataset không có địa chỉ.",
+      "allOf": [{ "$ref": "#/definitions/url" }]
+    },
+    "crawled_at": {
+      "description": "Tùy chọn. Thời điểm thu thập bài vào dataset, dạng date-time có múi giờ. Bỏ khi dataset thiếu thời điểm hoặc múi giờ. Replay Producer dùng ingested_at cho thời điểm phát lại.",
+      "allOf": [{ "$ref": "#/definitions/timestamp" }]
     }
   },
-  "then": {
-    "properties": {
-      "media_paths": { "type": "array", "maxItems": 0 }
+  "allOf": [
+    {
+      "if": {
+        "required": ["content_type"],
+        "properties": { "content_type": { "const": "text" } }
+      },
+      "then": {
+        "properties": { "media_items": { "type": "array", "maxItems": 0 } }
+      }
+    },
+    {
+      "if": {
+        "required": ["content_type"],
+        "properties": { "content_type": { "const": "text_image" } }
+      },
+      "then": {
+        "properties": {
+          "media_items": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/definitions/imageItemType" }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["content_type"],
+        "properties": { "content_type": { "const": "text_video" } }
+      },
+      "then": {
+        "properties": {
+          "media_items": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/definitions/videoItemType" }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["content_type"],
+        "properties": { "content_type": { "const": "text_image_video" } }
+      },
+      "then": {
+        "properties": {
+          "media_items": {
+            "$comment": "Hai phép contains kiểm tra độc lập sự hiện diện của ảnh và video, với mọi số lượng và thứ tự.",
+            "type": "array",
+            "allOf": [
+              { "contains": { "$ref": "#/definitions/imageItemType" } },
+              { "contains": { "$ref": "#/definitions/videoItemType" } }
+            ]
+          }
+        }
+      }
     }
-  },
-  "else": {
-    "properties": {
-      "media_paths": { "type": "array", "minItems": 1 }
+  ],
+  "propertyNames": {
+    "not": {
+      "enum": [
+        "media_paths",
+        "ground_truth",
+        "claim_text",
+        "claim_type",
+        "claim_source",
+        "evidence_url",
+        "evidence_excerpt",
+        "evidence_type",
+        "regulation_reference",
+        "label",
+        "annotator",
+        "annotation_reason",
+        "review_status",
+        "prediction",
+        "predictions",
+        "checks",
+        "inference_status"
+      ]
     }
   },
   "additionalProperties": true,
   "definitions": {
+    "mediaItem": {
+      "type": "object",
+      "required": ["type", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Bắt buộc. Loại media do Data Adapter xác định, dùng trực tiếp để phân loại phần tử. Phần mở rộng của path không quyết định loại media.",
+          "type": "string",
+          "enum": ["image", "video"]
+        },
+        "path": {
+          "description": "Bắt buộc. URI hoặc đường dẫn lưu trữ không rỗng của ảnh hoặc video, ví dụ s3://posts-media/images/001.jpg.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        }
+      }
+    },
+    "imageItemType": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "const": "image" } }
+    },
+    "videoItemType": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "const": "video" } }
+    },
     "nonEmptyString": { "type": "string", "minLength": 1 },
     "timestamp": { "type": "string", "format": "date-time" },
     "url": { "type": "string", "format": "uri" },

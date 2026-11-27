@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.1.0",
+  "event_id": "prediction-0003",
+  "source_event_id": "event-0001",
+  "post_id": "post-text-001",
+  "replay_run_id": "run-0001",
+  "inference_status": "SUCCESS",
+  "processed_at": "2026-11-20T02:00:03Z",
+  "checks": [
+    {
+      "type": "metadata_mismatch",
+      "status": "INDETERMINATE",
+      "evidence": [],
+      "reason": "Thiếu hồ sơ cơ sở y tế đáng tin cậy để đối chiếu tên phòng khám mắt."
+    },
+    {
+      "type": "prohibited_claim",
+      "status": "NOT_FLAGGED",
+      "evidence": [
+        {
+          "source": "post_text",
+          "text": "Đặt lịch khám mắt định kỳ tại Phòng khám Mắt An Hòa Mẫu trong tuần này."
+        }
+      ]
+    },
+    {
+      "type": "exaggerated_claim",
+      "status": "NOT_FLAGGED",
+      "evidence": []
+    }
+  ]
+}

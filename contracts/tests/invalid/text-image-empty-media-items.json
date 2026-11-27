@@ -1,0 +1,10 @@
+{
+  "schema_version": "0.2.0",
+  "event_id": "event-0002",
+  "replay_run_id": "run-0001",
+  "post_id": "post-image-001",
+  "post_text": "Xem ảnh giới thiệu viên uống bổ sung sức khỏe Mẫu An và chương trình ưu đãi cuối tuần.",
+  "content_type": "text_image",
+  "media_items": [],
+  "ingested_at": "2026-11-20T02:00:01Z"
+}

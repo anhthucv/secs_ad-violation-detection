@@ -1,0 +1,28 @@
+{
+  "schema_version": "0.1.0",
+  "event_id": "prediction-0004",
+  "source_event_id": "event-0003",
+  "post_id": "post-video-001",
+  "replay_run_id": "run-0001",
+  "inference_status": "PARTIAL",
+  "processed_at": "2026-11-20T02:00:06Z",
+  "checks": [
+    {
+      "type": "prohibited_claim",
+      "status": "NOT_FLAGGED",
+      "evidence": [
+        {
+          "source": "post_text",
+          "text": "Xem video giới thiệu dịch vụ vật lý trị liệu tại Phòng khám Phục hồi Vận động Mẫu và đặt lịch tư vấn.",
+          "reference_url": "/demo/clinics/003"
+        }
+      ]
+    },
+    {
+      "type": "exaggerated_claim",
+      "status": "ERROR",
+      "evidence": [],
+      "reason": "ASR không tạo được bản chép lời video giới thiệu dịch vụ vật lý trị liệu."
+    }
+  ]
+}

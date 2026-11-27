@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.2.0",
+  "event_id": "event-0003",
+  "replay_run_id": "run-0001",
+  "post_id": "post-video-001",
+  "post_text": "Xem video giới thiệu dịch vụ vật lý trị liệu tại Phòng khám Phục hồi Vận động Mẫu và đặt lịch tư vấn.",
+  "content_type": "text_video",
+  "media_items": [
+    {
+      "type": "video",
+      "path": "https://media.example/placeholders/physiotherapy-services.mp4"
+    },
+    {
+      "type": "video",
+      "path": "s3://posts-media/physiotherapy/booking-clip"
+    }
+  ],
+  "ingested_at": "2026-11-20T02:00:02Z",
+  "source_post_id": "demo-source-003",
+  "platform": "demo-social",
+  "post_date": "2026-11-18T11:00:00+07:00",
+  "post_url": "https://social.example/posts/demo-source-003",
+  "publisher_id": "demo-publisher-003",
+  "publisher_name": "Phòng khám Phục hồi Vận động Mẫu",
+  "publisher_url": "https://social.example/publishers/demo-publisher-003",
+  "like_count": 32,
+  "comment_count": 5,
+  "share_count": 6,
+  "view_count": 340,
+  "landing_page_url": "https://clinic.example/services/physiotherapy",
+  "crawled_at": "2026-11-19T10:40:00+07:00"
+}

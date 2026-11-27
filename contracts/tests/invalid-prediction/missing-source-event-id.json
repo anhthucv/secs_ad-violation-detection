@@ -1,0 +1,13 @@
+{
+  "schema_version": "0.1.0",
+  "event_id": "prediction-0005",
+  "post_id": "post-image-001",
+  "replay_run_id": "run-0001",
+  "inference_status": "FAILED",
+  "processed_at": "2026-11-20T02:00:07Z",
+  "error": {
+    "code": "MODEL_LOAD_FAILED",
+    "message": "Không tải được mô hình OCR khi xử lý ảnh quảng cáo viên uống bổ sung sức khỏe."
+  },
+  "checks": []
+}
