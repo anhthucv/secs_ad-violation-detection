@@ -59,6 +59,10 @@ tmp/
 # =============================
 dataset/raw/
 dataset/processed/
+crawler/data/
+
+# Crawler login session (Facebook cookies)
+crawler/.fb_profile/
 
 # =============================
 # AI generated artifacts
