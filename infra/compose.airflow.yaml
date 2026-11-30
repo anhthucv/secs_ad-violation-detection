@@ -1,0 +1,126 @@
+name: se363-airflow
+
+x-airflow: &airflow
+  image: se363-airflow:3.4.0
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: 2
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Ho_Chi_Minh
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api-server:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?set AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?set AIRFLOW_JWT_SECRET}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET:?set AIRFLOW_API_SECRET}
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: 1
+    KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+    AIRFLOW_CRAWL_SCHEDULE: ${AIRFLOW_CRAWL_SCHEDULE:-}
+    AIRFLOW_CRAWLER: ${AIRFLOW_CRAWLER:-fixture}
+    AIRFLOW_CRAWLER_TARGETS: ${AIRFLOW_CRAWLER_TARGETS:-}
+    AIRFLOW_CRAWLER_SOURCE_FILE: ${AIRFLOW_CRAWLER_SOURCE_FILE:-}
+  volumes:
+    - airflow-logs:/opt/airflow/logs
+
+services:
+  postgres:
+    image: postgres:16.14-bookworm
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_DB: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:?set AIRFLOW_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, airflow, -d, airflow]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  airflow-init:
+    <<: *airflow
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.airflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - airflow-auth:/opt/airflow/auth
+    command:
+      - bash
+      - -ec
+      - |
+        umask 077
+        python - <<'PY'
+        import json
+        import secrets
+        from pathlib import Path
+
+        path = Path('/opt/airflow/auth/passwords.json')
+        if not path.exists():
+            temporary = path.with_suffix('.tmp')
+            with temporary.open('w') as credentials:
+                json.dump({'admin': secrets.token_urlsafe(32)}, credentials)
+            temporary.replace(path)
+        PY
+        airflow db migrate
+
+  api-server:
+    <<: *airflow
+    command: [api-server, --workers, '1']
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    ports:
+      - '127.0.0.1:${AIRFLOW_HOST_PORT:-8080}:8080'
+    volumes:
+      - airflow-auth:/opt/airflow/auth
+      - airflow-logs:/opt/airflow/logs
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:8080/api/v2/monitor/health]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  scheduler:
+    <<: *airflow
+    command: [scheduler]
+    depends_on:
+      api-server:
+        condition: service_healthy
+    networks: [default, kafka]
+    volumes:
+      - airflow-logs:/opt/airflow/logs
+      - crawler-data:/opt/airflow/data
+      - facebook-profile:/opt/se363/crawler/.fb_profile
+    healthcheck:
+      test: [CMD, airflow, jobs, check, --job-type, SchedulerJob, --local]
+      interval: 15s
+      timeout: 12s
+      retries: 8
+
+  dag-processor:
+    <<: *airflow
+    command: [dag-processor]
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, airflow, jobs, check, --job-type, DagProcessorJob, --local]
+      interval: 15s
+      timeout: 12s
+      retries: 8
+
+networks:
+  kafka:
+    external: true
+    name: se363-kafka-ingestion_default
+
+volumes:
+  postgres-data:
+  airflow-auth:
+  airflow-logs:
+  crawler-data:
+  facebook-profile:

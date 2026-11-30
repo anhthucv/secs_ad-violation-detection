@@ -1,0 +1,16 @@
+**
+!infra/
+!infra/Dockerfile.airflow
+!airflow/
+!airflow/dags/
+!airflow/dags/crawl_to_kafka.py
+!crawler/
+!crawler/requirements.txt
+!crawler/fb_feed.py
+!crawler/ad_library.py
+!crawler/crawl_posts.py
+!producer/
+!producer/requirements.txt
+!producer/__main__.py
+!producer/ingestion.py
+!producer/checkpoint.py
