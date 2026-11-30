@@ -60,6 +60,9 @@ tmp/
 dataset/raw/
 dataset/processed/
 crawler/data/
+*.kafka-checkpoint.json
+*.kafka-checkpoint.json.lock
+*.kafka-checkpoint.json.tmp
 
 # Crawler login session (Facebook cookies)
 crawler/.fb_profile/
