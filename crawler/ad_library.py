@@ -6,6 +6,7 @@ rồi ghi thẳng vào data/posts.jsonl, cùng bộ trường với crawl_posts.
     python ad_library.py "thực phẩm chức năng" "viên uống xương khớp" -o data --scrolls 10
 
 Ad Library không công khai tương tác của quảng cáo → comments / likes / shares = None.
+Mỗi bản ghi có thêm search_keyword (từ khóa tìm ra quảng cáo) để báo cáo cách lấy mẫu.
 """
 import argparse
 import json
@@ -122,6 +123,7 @@ def main():
                     except Exception as ex:  # lỗi mạng 1 file không được làm dừng cả lần crawl
                         print(f"  [media lỗi] {info['id']}: {ex}")
                 rec = to_record(info)
+                rec["search_keyword"] = kw  # quảng cáo khớp nhiều từ khóa chỉ giữ từ khóa gặp đầu tiên
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 f.flush()
                 seen.add(pid)
