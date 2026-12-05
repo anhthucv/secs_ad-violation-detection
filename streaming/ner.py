@@ -162,18 +162,24 @@ class OnnxEngine:
         if len(text) > 16_384:
             raise ValueError("input_too_long")
         if self.segmenter is None:
-            encoded = self.tokenizer.encode(text)
-            offsets = [(start, end) if end > start else None for start, end in encoded.offsets]
+            segmented = text
+            positions = None
         else:
             segmented = " ".join(self.segmenter.word_segment(text))
             positions = segmented_positions(text, segmented)
-            encoded = self.tokenizer.encode(segmented)
-            offsets = []
-            for start, end in encoded.offsets:
-                span = [index for index in positions[start:end] if index is not None]
-                offsets.append((span[0], span[-1] + 1) if span else None)
+
+        encoded = self.tokenizer.encode(segmented)
         if not encoded.ids or len(encoded.ids) > self.bundle.max_tokens:
             raise ValueError("input_too_long_or_empty_encoding")
+        offsets = []
+        for start, end in encoded.offsets:
+            if not 0 <= start <= end <= len(segmented):
+                raise ValueError("invalid_tokenizer_offsets")
+            if positions is None:
+                offsets.append((start, end) if end > start else None)
+            else:
+                span = [index for index in positions[start:end] if index is not None]
+                offsets.append((span[0], span[-1] + 1) if span else None)
         return encoded, offsets
 
     def infer(self, texts: list[str]):
@@ -182,10 +188,14 @@ class OnnxEngine:
         results = [None] * len(texts)
         pending = []
         for index, text in enumerate(texts):
+            if not isinstance(text, str) or not text.strip():
+                results[index] = ("skipped", "invalid_or_empty", None)
+                continue
             try:
                 encoded, spans = self.encode(text)
                 pending.append((index, encoded, spans))
-            except ValueError:
+            # The tokenizer and the JVM segmenter can raise library-specific errors.
+            except Exception:
                 results[index] = ("error", "tokenization_or_length", None)
         if not pending:
             return results
@@ -201,17 +211,19 @@ class OnnxEngine:
             ], dtype=self.np.int64 if dtype == "tensor(int64)" else self.np.int32)
 
         logits, = self.session.run([self.bundle.logits], features)
-        if logits.shape != (len(pending), width, len(self.bundle.labels)) or not self.np.isfinite(logits).all():
+        if logits.shape != (len(pending), width, len(self.bundle.labels)):
             raise ValueError("unexpected ONNX logits")
-        probabilities = self.np.exp(logits - logits.max(axis=-1, keepdims=True))
-        probabilities /= probabilities.sum(axis=-1, keepdims=True)
-        indexes = logits.argmax(axis=-1)
-        scores = probabilities.max(axis=-1)
         for row, (index, encoded, spans) in enumerate(pending):
             length = len(encoded.ids)
-            labels = [self.bundle.labels[tag] for tag in indexes[row, :length]]
+            token_logits = logits[row, :length]
+            if not self.np.isfinite(token_logits).all():
+                results[index] = ("error", "inference_failed", None)
+                continue
+            probabilities = self.np.exp(token_logits - token_logits.max(axis=-1, keepdims=True))
+            probabilities /= probabilities.sum(axis=-1, keepdims=True)
+            labels = [self.bundle.labels[tag] for tag in token_logits.argmax(axis=-1)]
             try:
-                entities = decode_entities(texts[index], spans, labels, scores[row, :length].tolist())
+                entities = decode_entities(texts[index], spans, labels, probabilities.max(axis=-1).tolist())
             except ValueError:
                 results[index] = ("error", "invalid_entity_span", None)
                 continue

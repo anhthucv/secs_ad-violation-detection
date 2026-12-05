@@ -1,6 +1,6 @@
 # Optional. Install in a runtime with compatible ONNX Runtime CPU wheels.
 numpy>=1.26,<3
-pandas>=2.2,<4
+pandas>=2.2,<3
 pyarrow>=16,<25
 onnxruntime>=1.20,<2
 tokenizers>=0.21,<1

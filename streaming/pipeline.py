@@ -96,7 +96,10 @@ def main():
         "schema": 1, "output": str(output), "bootstrap": args.bootstrap_servers,
         "topic": args.topic, "dictionary_sha256": snapshot.digest,
     }
-    bundle = verified_bundle(args.model_bundle) if args.model_bundle else None
+    try:
+        bundle = verified_bundle(args.model_bundle) if args.model_bundle else None
+    except (OSError, ValueError) as exc:
+        parser.error(f"invalid --model-bundle: {exc}")
     rule = load_rule(args.candidate_rule) if args.candidate_rule else None
     if args.ner or bundle is not None or rule is not None:
         contract["ner_sha256"] = bundle.digest if bundle else None

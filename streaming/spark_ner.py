@@ -29,6 +29,19 @@ def engine_for(bundle):
     return OnnxEngine(bundle)
 
 
+def infer_chunk(engine, texts):
+    try:
+        output = engine.infer(texts)
+        if len(output) != len(texts):
+            raise ValueError("NER output must align with input rows")
+        return output
+    except Exception:
+        # Keep successful records when one input causes the ONNX batch to fail.
+        if len(texts) == 1:
+            return [("error", "inference_failed", None)]
+        return [infer_chunk(engine, [text])[0] for text in texts]
+
+
 def batch_results(batches, bundle, load_engine=engine_for):
     engine = None
     loading_failed = False
@@ -51,12 +64,7 @@ def batch_results(batches, bundle, load_engine=engine_for):
             if loading_failed:
                 output = [("error", "model_load_failed", None)] * len(chunk)
             else:
-                try:
-                    output = engine.infer([text for _, text in chunk])
-                    if len(output) != len(chunk):
-                        raise ValueError("NER output must align with input rows")
-                except Exception:
-                    output = [("error", "inference_failed", None)] * len(chunk)
+                output = infer_chunk(engine, [text for _, text in chunk])
             for (position, _), result in zip(chunk, output, strict=True):
                 results[position] = result
         yield results
