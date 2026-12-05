@@ -1,0 +1,45 @@
+test_seed_load_version_and_conflict (streaming.tests.test_redis.RedisIntegrationTests.test_seed_load_version_and_conflict) ... ok
+test_unavailable_redis_does_not_leak_url (streaming.tests.test_redis.RedisIntegrationTests.test_unavailable_redis_does_not_leak_url) ... ok
+test_phrase_match_no_match_invalid_and_restart (streaming.tests.test_pipeline.EnrichedPipelineTests.test_phrase_match_no_match_invalid_and_restart) ... Demo topic=se363-enriched-b38ed59c71f3 dictionary=demo-provisional-v1
+read=3 valid=3 sent=3 failed=0 skipped=0 deferred=0
+FAIL
+test_producer_to_spark_restart_and_replay (streaming.tests.test_spark.KafkaRecoveryTests.test_producer_to_spark_restart_and_replay) ... WARNING: Using incubator modules: jdk.incubator.vector
+26/12/04 04:31:05 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/04 04:31:11 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
+
+
+
+26/12/04 04:31:19 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
+26/12/04 04:31:20 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
+
+
+
+26/12/04 04:31:23 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
+
+
+
+Kafka evidence topic=se363-spark01-test-fff64eafb6ac partition=0 initial_offsets=0,1,2 initial_valid=2 initial_invalid=1 restart_new=0 append_offset=3 replay_offsets=4,5,6,7 total_valid=6 total_invalid=2
+ok
+test_parses_youtube_fixture (streaming.tests.test_parser.ParserTests.test_parses_youtube_fixture) ... ok
+test_preserves_ad_library_fixture_with_writer_search_keyword (streaming.tests.test_parser.ParserTests.test_preserves_ad_library_fixture_with_writer_search_keyword) ... ok
+test_preserves_date_only_path_zero_and_additional_metadata (streaming.tests.test_parser.ParserTests.test_preserves_date_only_path_zero_and_additional_metadata) ... ok
+test_preserves_feed_fixture_as_written (streaming.tests.test_parser.ParserTests.test_preserves_feed_fixture_as_written) ... ok
+test_reports_malformed_and_non_object_records (streaming.tests.test_parser.ParserTests.test_reports_malformed_and_non_object_records) ... ok
+test_reports_missing_and_invalid_crawler_fields (streaming.tests.test_parser.ParserTests.test_reports_missing_and_invalid_crawler_fields) ... ok
+test_split_continues_after_an_invalid_line (streaming.tests.test_parser.ParserTests.test_split_continues_after_an_invalid_line) ... ok
+
+======================================================================
+FAIL: test_phrase_match_no_match_invalid_and_restart (streaming.tests.test_pipeline.EnrichedPipelineTests.test_phrase_match_no_match_invalid_and_restart)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/macbook/Documents/corner/secs_ad-violation-detection/streaming/tests/test_pipeline.py", line 60, in test_phrase_match_no_match_invalid_and_restart
+    self.assertNotIn("rows=", self.consume())
+AssertionError: 'rows=' unexpectedly found in 'Loaded dictionary version=demo-provisional-v1\nbatch=1 rows=0\n'
+
+----------------------------------------------------------------------
+Ran 11 tests in 51.134s
+
+FAILED (failures=1)

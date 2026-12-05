@@ -1,0 +1,32 @@
+test_escaped_surrogate_is_quarantined_without_dropping_raw_bytes (streaming.tests.test_parser.ParserTests.test_escaped_surrogate_is_quarantined_without_dropping_raw_bytes) ... ok
+test_parses_youtube_fixture (streaming.tests.test_parser.ParserTests.test_parses_youtube_fixture) ... ok
+test_preserves_ad_library_fixture_with_writer_search_keyword (streaming.tests.test_parser.ParserTests.test_preserves_ad_library_fixture_with_writer_search_keyword) ... ok
+test_preserves_date_only_path_zero_and_additional_metadata (streaming.tests.test_parser.ParserTests.test_preserves_date_only_path_zero_and_additional_metadata) ... ok
+test_preserves_feed_fixture_as_written (streaming.tests.test_parser.ParserTests.test_preserves_feed_fixture_as_written) ... ok
+test_reports_malformed_and_non_object_records (streaming.tests.test_parser.ParserTests.test_reports_malformed_and_non_object_records) ... ok
+test_reports_missing_and_invalid_crawler_fields (streaming.tests.test_parser.ParserTests.test_reports_missing_and_invalid_crawler_fields) ... ok
+test_split_continues_after_an_invalid_line (streaming.tests.test_parser.ParserTests.test_split_continues_after_an_invalid_line) ... ok
+test_idempotent_preserves_case_and_empty (streaming.tests.test_enrichment.NormalizationTests.test_idempotent_preserves_case_and_empty) ... ok
+test_preserves_boundaries (streaming.tests.test_enrichment.NormalizationTests.test_preserves_boundaries) ... ok
+test_rejects_chains_and_duplicate_tokens (streaming.tests.test_enrichment.NormalizationTests.test_rejects_chains_and_duplicate_tokens) ... ok
+test_unicode_and_line_breaks (streaming.tests.test_enrichment.NormalizationTests.test_unicode_and_line_breaks) ... ok
+test_combining_mark_and_overlap_same_pattern (streaming.tests.test_enrichment.PhraseTests.test_combining_mark_and_overlap_same_pattern) ... ok
+test_matches_unicode_punctuation_whitespace_and_overlap (streaming.tests.test_enrichment.PhraseTests.test_matches_unicode_punctuation_whitespace_and_overlap) ... ok
+test_rejects_bad_dictionary_and_limits_matches (streaming.tests.test_enrichment.PhraseTests.test_rejects_bad_dictionary_and_limits_matches) ... ok
+test_demo_does_not_rename_vitamin_k (streaming.tests.test_enrichment.SnapshotTests.test_demo_does_not_rename_vitamin_k) ... ok
+test_snapshot_version_and_size_validation (streaming.tests.test_enrichment.SnapshotTests.test_snapshot_version_and_size_validation) ... ok
+test_bio_spans_scores_and_stray_i (streaming.tests.test_ner.NerContractTests.test_bio_spans_scores_and_stray_i) ... ok
+test_bundle_rejects_unrelated_labels_and_missing_artifacts (streaming.tests.test_ner.NerContractTests.test_bundle_rejects_unrelated_labels_and_missing_artifacts) ... ok
+test_segments_align_with_unicode_and_inserted_punctuation_spaces (streaming.tests.test_ner.NerContractTests.test_segments_align_with_unicode_and_inserted_punctuation_spaces) ... ok
+test_worker_batch_errors_are_distinct_from_skipped_and_no_match (streaming.tests.test_ner.NerContractTests.test_worker_batch_errors_are_distinct_from_skipped_and_no_match) ... ok
+test_worker_rejects_bundle_changed_after_driver_validation (streaming.tests.test_ner.NerContractTests.test_worker_rejects_bundle_changed_after_driver_validation) ... ok
+test_local_output_lock_and_stale_sink_batch (streaming.tests.test_storage.CheckpointContractTests.test_local_output_lock_and_stale_sink_batch) ... ok
+test_old_checkpoint_output_and_config_mismatch (streaming.tests.test_storage.CheckpointContractTests.test_old_checkpoint_output_and_config_mismatch) ... ok
+test_connector_settings_omit_secrets (streaming.tests.test_storage.MinioSettingsTests.test_connector_settings_omit_secrets) ... ok
+test_destination_requires_bucket_and_prefix (streaming.tests.test_storage.MinioSettingsTests.test_destination_requires_bucket_and_prefix) ... ok
+test_missing_credentials_and_credential_in_url (streaming.tests.test_storage.MinioSettingsTests.test_missing_credentials_and_credential_in_url) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 0.239s
+
+OK

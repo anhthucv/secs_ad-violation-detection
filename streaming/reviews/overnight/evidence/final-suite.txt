@@ -1,0 +1,131 @@
+test_routes_edge_cases_without_dropping_rows (test_candidates.CandidateTests.test_routes_edge_cases_without_dropping_rows) ... WARNING: Using incubator modules: jdk.incubator.vector
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/04 04:35:49 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+
+
+
+ok
+test_idempotent_preserves_case_and_empty (test_enrichment.NormalizationTests.test_idempotent_preserves_case_and_empty) ... ok
+test_preserves_boundaries (test_enrichment.NormalizationTests.test_preserves_boundaries) ... ok
+test_rejects_chains_and_duplicate_tokens (test_enrichment.NormalizationTests.test_rejects_chains_and_duplicate_tokens) ... ok
+test_unicode_and_line_breaks (test_enrichment.NormalizationTests.test_unicode_and_line_breaks) ... ok
+test_combining_mark_and_overlap_same_pattern (test_enrichment.PhraseTests.test_combining_mark_and_overlap_same_pattern) ... ok
+test_matches_unicode_punctuation_whitespace_and_overlap (test_enrichment.PhraseTests.test_matches_unicode_punctuation_whitespace_and_overlap) ... ok
+test_rejects_bad_dictionary_and_limits_matches (test_enrichment.PhraseTests.test_rejects_bad_dictionary_and_limits_matches) ... ok
+test_snapshot_version_and_size_validation (test_enrichment.SnapshotTests.test_snapshot_version_and_size_validation) ... ok
+test_bio_spans_scores_and_stray_i (test_ner.NerContractTests.test_bio_spans_scores_and_stray_i) ... ok
+test_bundle_rejects_unrelated_labels_and_missing_artifacts (test_ner.NerContractTests.test_bundle_rejects_unrelated_labels_and_missing_artifacts) ... ok
+test_segments_align_with_unicode_and_inserted_punctuation_spaces (test_ner.NerContractTests.test_segments_align_with_unicode_and_inserted_punctuation_spaces) ... ok
+test_parses_youtube_fixture (test_parser.ParserTests.test_parses_youtube_fixture) ... ok
+test_preserves_ad_library_fixture_with_writer_search_keyword (test_parser.ParserTests.test_preserves_ad_library_fixture_with_writer_search_keyword) ... ok
+test_preserves_date_only_path_zero_and_additional_metadata (test_parser.ParserTests.test_preserves_date_only_path_zero_and_additional_metadata) ... ok
+test_preserves_feed_fixture_as_written (test_parser.ParserTests.test_preserves_feed_fixture_as_written) ... ok
+test_reports_malformed_and_non_object_records (test_parser.ParserTests.test_reports_malformed_and_non_object_records) ... ok
+test_reports_missing_and_invalid_crawler_fields (test_parser.ParserTests.test_reports_missing_and_invalid_crawler_fields) ... ok
+test_split_continues_after_an_invalid_line (test_parser.ParserTests.test_split_continues_after_an_invalid_line) ... ok
+test_candidates_local_restart_append_and_producer_replay (test_pipeline.EnrichedPipelineTests.test_candidates_local_restart_append_and_producer_replay) ... Demo topic=se363-enriched-07736beb1da5 dictionary=demo-provisional-v1
+read=3 valid=3 sent=3 failed=0 skipped=0 deferred=0
+Loaded dictionary version=demo-provisional-v1
+batch=0 rows=3
+Loaded dictionary version=demo-provisional-v1
+batch=1 rows=0
+read=1 valid=1 sent=1 failed=0 skipped=0 deferred=0
+Loaded dictionary version=demo-provisional-v1
+batch=1 rows=1
+read=4 valid=4 sent=4 failed=0 skipped=0 deferred=0
+Loaded dictionary version=demo-provisional-v1
+batch=2 rows=4
+
+
+
++------+--------------------+-------------+--------------------+----------+
+|offset|             post_id|        route|    candidate_reason|ner_status|
++------+--------------------+-------------+--------------------+----------+
+|     0| facebook:demo-match|    candidate|configured_phrase...|   skipped|
+|     1|facebook:demo-no-...|not_candidate|no_configured_phrase|   skipped|
+|     2|                NULL|      invalid|      invalid_record|   skipped|
+|     3|facebook:demo-append|    candidate|configured_phrase...|   skipped|
+|     4| facebook:demo-match|    candidate|configured_phrase...|   skipped|
+|     5|facebook:demo-no-...|not_candidate|no_configured_phrase|   skipped|
+|     6|                NULL|      invalid|      invalid_record|   skipped|
+|     7|facebook:demo-append|    candidate|configured_phrase...|   skipped|
++------+--------------------+-------------+--------------------+----------+
+
+SPARK04_LOCAL_E2E_PASS initial=3 restart=0 append=1 replay=4 total=8 candidate=4
+ok
+test_ner_unconfigured_is_explicit_on_stream_and_restart (test_pipeline.EnrichedPipelineTests.test_ner_unconfigured_is_explicit_on_stream_and_restart) ... Demo topic=se363-enriched-0c10ddbc51cd dictionary=demo-provisional-v1
+read=3 valid=3 sent=3 failed=0 skipped=0 deferred=0
+Loaded dictionary version=demo-provisional-v1
+batch=0 rows=3
+Loaded dictionary version=demo-provisional-v1
+batch=1 rows=0
++------+-------------+----------+------------------+--------+
+|offset|phrase_status|ner_status|        ner_reason|entities|
++------+-------------+----------+------------------+--------+
+|     0|      success|   skipped|model_unconfigured|    NULL|
+|     1|     no_match|   skipped|model_unconfigured|    NULL|
+|     2|      skipped|   skipped|  invalid_or_empty|    NULL|
++------+-------------+----------+------------------+--------+
+
+SPARK03_NO_MODEL_PIPELINE_PASS rows=3 inference_not_run
+ok
+test_phrase_match_no_match_invalid_and_restart (test_pipeline.EnrichedPipelineTests.test_phrase_match_no_match_invalid_and_restart) ... Demo topic=se363-enriched-16172953af95 dictionary=demo-provisional-v1
+read=3 valid=3 sent=3 failed=0 skipped=0 deferred=0
+Loaded dictionary version=demo-provisional-v1
+batch=0 rows=3
+Loaded dictionary version=demo-provisional-v1
+batch=1 rows=0
++------+-------+-------------------------------+-------------+---------------------------------------------------+
+|offset|status |normalized_text                |phrase_status|phrase_matches                                     |
++------+-------+-------------------------------+-------------+---------------------------------------------------+
+|0     |valid  |KHÔNG bỏ qua: giảm cân cấp tốc.|success      |[{demo-fast-weight-loss, giảm cân cấp tốc, 14, 30}]|
+|1     |valid  |Thông tin cửa hàng hôm nay.    |no_match     |[]                                                 |
+|2     |invalid|NULL                           |skipped      |NULL                                               |
++------+-------+-------------------------------+-------------+---------------------------------------------------+
+
+SPARK02_E2E_PASS rows=3 restart_new_files=0 raw_bytes_match=true
+ok
+test_seed_load_version_and_conflict (test_redis.RedisIntegrationTests.test_seed_load_version_and_conflict) ... ok
+test_unavailable_redis_does_not_leak_url (test_redis.RedisIntegrationTests.test_unavailable_redis_does_not_leak_url) ... ok
+test_producer_to_spark_restart_and_replay (test_spark.KafkaRecoveryTests.test_producer_to_spark_restart_and_replay) ... ERROR
+test_classifies_and_preserves_metadata (test_spark.SparkDataFrameTests.test_classifies_and_preserves_metadata) ...
+
+
+ok
+test_old_checkpoint_output_and_config_mismatch (test_storage.CheckpointContractTests.test_old_checkpoint_output_and_config_mismatch) ... ok
+test_connector_settings_omit_secrets (test_storage.MinioSettingsTests.test_connector_settings_omit_secrets) ... ok
+test_destination_requires_bucket_and_prefix (test_storage.MinioSettingsTests.test_destination_requires_bucket_and_prefix) ... ok
+test_missing_credentials_and_credential_in_url (test_storage.MinioSettingsTests.test_missing_credentials_and_credential_in_url) ... ok
+
+======================================================================
+ERROR: test_producer_to_spark_restart_and_replay (test_spark.KafkaRecoveryTests.test_producer_to_spark_restart_and_replay)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/macbook/Documents/corner/secs_ad-violation-detection/streaming/tests/test_spark.py", line 130, in test_producer_to_spark_restart_and_replay
+    self.assertEqual(consume(), 3)
+                     ^^^^^^^^^
+  File "/Users/macbook/Documents/corner/secs_ad-violation-detection/streaming/tests/test_spark.py", line 102, in consume
+    query = start_query(
+            ^^^^^^^^^^^^
+  File "/Users/macbook/Documents/corner/secs_ad-violation-detection/streaming/job.py", line 134, in start_query
+    messages = read_kafka(spark, bootstrap_servers, topic, starting_offsets, max_offsets_per_trigger)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/macbook/Documents/corner/secs_ad-violation-detection/streaming/job.py", line 101, in read_kafka
+    .load()
+     ^^^^^^
+  File "/private/tmp/vietregguard-spark01.kJdV8P/venv/lib/python3.12/site-packages/pyspark/sql/streaming/readwriter.py", line 362, in load
+    return self._df(self._jreader.load())
+                    ^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/vietregguard-spark01.kJdV8P/venv/lib/python3.12/site-packages/py4j/java_gateway.py", line 1362, in __call__
+    return_value = get_return_value(
+                   ^^^^^^^^^^^^^^^^^
+  File "/private/tmp/vietregguard-spark01.kJdV8P/venv/lib/python3.12/site-packages/pyspark/errors/exceptions/captured.py", line 262, in deco
+    raise converted from None
+pyspark.errors.exceptions.captured.AnalysisException: [KAFKA_DATA_SOURCE_NOT_ENABLED] Failed to find data source: kafka. Please deploy the application as per the deployment section of Structured Streaming + Kafka Integration Guide. SQLSTATE: 42K02
+
+----------------------------------------------------------------------
+Ran 30 tests in 138.798s
+
+FAILED (errors=1)

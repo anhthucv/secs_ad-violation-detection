@@ -1,0 +1,16 @@
+test_idempotent_preserves_case_and_empty (streaming.tests.test_enrichment.NormalizationTests.test_idempotent_preserves_case_and_empty) ... ok
+test_preserves_boundaries (streaming.tests.test_enrichment.NormalizationTests.test_preserves_boundaries) ... ok
+test_rejects_chains_and_duplicate_tokens (streaming.tests.test_enrichment.NormalizationTests.test_rejects_chains_and_duplicate_tokens) ... ok
+test_unicode_and_line_breaks (streaming.tests.test_enrichment.NormalizationTests.test_unicode_and_line_breaks) ... ok
+test_parses_youtube_fixture (streaming.tests.test_parser.ParserTests.test_parses_youtube_fixture) ... ok
+test_preserves_ad_library_fixture_with_writer_search_keyword (streaming.tests.test_parser.ParserTests.test_preserves_ad_library_fixture_with_writer_search_keyword) ... ok
+test_preserves_date_only_path_zero_and_additional_metadata (streaming.tests.test_parser.ParserTests.test_preserves_date_only_path_zero_and_additional_metadata) ... ok
+test_preserves_feed_fixture_as_written (streaming.tests.test_parser.ParserTests.test_preserves_feed_fixture_as_written) ... ok
+test_reports_malformed_and_non_object_records (streaming.tests.test_parser.ParserTests.test_reports_malformed_and_non_object_records) ... ok
+test_reports_missing_and_invalid_crawler_fields (streaming.tests.test_parser.ParserTests.test_reports_missing_and_invalid_crawler_fields) ... ok
+test_split_continues_after_an_invalid_line (streaming.tests.test_parser.ParserTests.test_split_continues_after_an_invalid_line) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.046s
+
+OK

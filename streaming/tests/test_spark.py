@@ -40,6 +40,8 @@ class SparkDataFrameTests(unittest.TestCase):
                 ("fixture", 0, 9, timestamp, 0, None, b"\xff"),
                 ("fixture", 0, 10, timestamp, 0, None, None),
                 ("fixture", 0, 11, timestamp, 0, b"youtube:a", encode({**youtube, "likes": 2**63})),
+                ("fixture", 0, 12, timestamp, 0, None, br'{"post_id":"x","post_text":"\ud800"}'),
+                ("fixture", 0, 13, timestamp, 0, None, b'{"post_id":"x","post_text":"x","label":1e999}'),
             ],
             "topic string, partition int, offset long, timestamp timestamp, "
             "timestampType int, key binary, value binary",
@@ -63,6 +65,8 @@ class SparkDataFrameTests(unittest.TestCase):
                 9: ("invalid_utf8", None),
                 10: ("null_kafka_value", None),
                 11: ("integer_out_of_range", "likes"),
+                12: ("invalid_unicode", "post_text"),
+                13: ("invalid_annotation_value", "label"),
             },
         )
         self.assertEqual(bytes(rejected[8].raw_value), invalid)
@@ -72,6 +76,7 @@ class SparkDataFrameTests(unittest.TestCase):
 @unittest.skipUnless(HAS_PYSPARK and KAFKA_INTEGRATION, "enable SE363_SPARK_KAFKA_INTEGRATION=1")
 class KafkaRecoveryTests(unittest.TestCase):
     def test_producer_to_spark_restart_and_replay(self):
+        from kafka import KafkaProducer
         from kafka.admin import KafkaAdminClient, NewTopic
 
         bootstrap = os.environ.get("KAFKA_BOOTSTRAP_SERVERS") or "localhost:9092"
@@ -79,7 +84,9 @@ class KafkaRecoveryTests(unittest.TestCase):
         with closing(KafkaAdminClient(bootstrap_servers=bootstrap)) as admin:
             admin.create_topics([NewTopic(topic, num_partitions=1, replication_factor=1)])
 
-        work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="se363-spark01-test-")))
+        artifacts = os.environ.get("SE363_E2E_ARTIFACTS")
+        work = Path(tempfile.mkdtemp(prefix="se363-spark01-test-", dir=artifacts) if artifacts else
+                    self.enterContext(tempfile.TemporaryDirectory(prefix="se363-spark01-test-")))
         source, output, checkpoint = work / "fixture.jsonl", work / "output", work / "checkpoint"
         feed, ad, youtube = crawler_fixtures()
         first = [encode(feed), encode({**feed, "post_id": None}), encode(youtube)]
@@ -143,10 +150,41 @@ class KafkaRecoveryTests(unittest.TestCase):
         publish(4, "--replay")
         self.assertEqual(consume(), 4)
         read_output([*first, appended] * 2, [*statuses, "valid"] * 2)
+
+        query = start_query(spark, bootstrap_servers=bootstrap, topic=topic,
+                            output=output, checkpoint=checkpoint)
+        try:
+            query.processAllAvailable()
+            self.assertTrue(query.isActive)
+            read_output([*first, appended] * 2, [*statuses, "valid"] * 2)
+            live = encode({"post_id": "facebook:live", "post_text": "", "likes": 0, "media_path": None})
+            with source.open("ab") as fixture:
+                fixture.write(live + b"\n")
+            publish(1)
+            malformed = b'{"post_id":'
+            # The JSONL producer skips malformed lines. Send this payload directly
+            # to verify that Spark handles malformed Kafka records from other clients.
+            with closing(KafkaProducer(bootstrap_servers=bootstrap)) as producer:
+                producer.send(topic, key=b"malformed", value=malformed).get(timeout=15)
+            query.processAllAvailable()
+            self.assertTrue(query.isActive)
+            rows = spark.read.parquet(str(output)).orderBy("offset").collect()
+            self.assertEqual([row.offset for row in rows], list(range(10)))
+            self.assertEqual([bytes(row.raw_value) for row in rows], [*first, appended] * 2 + [live, malformed])
+            good, bad = rows[-2:]
+            self.assertEqual((good.status, good.key), ("valid", b"facebook:live"))
+            self.assertEqual((good.crawler.post_text, good.crawler.likes), ("", 0))
+            self.assertIsNone(good.crawler.media_path)
+            self.assertIsNone(good.crawler.platform)
+            self.assertEqual((bad.status, bad.key, bad.error_reason), ("invalid", b"malformed", "malformed_json"))
+            self.assertTrue(all((row.topic, row.partition) == (topic, 0) for row in (good, bad)))
+        finally:
+            query.stop()
+
         print(
             f"Kafka evidence topic={topic} partition=0 "
             "initial_offsets=0,1,2 initial_valid=2 initial_invalid=1 "
             "restart_new=0 append_offset=3 replay_offsets=4,5,6,7 "
-            "total_valid=6 total_invalid=2",
+            f"live_offsets=8,9 total_valid=7 total_invalid=3 artifacts={work}",
             flush=True,
         )

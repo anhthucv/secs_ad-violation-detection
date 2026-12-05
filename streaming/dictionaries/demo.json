@@ -1,0 +1,8 @@
+{
+  "version": "demo-provisional-v2",
+  "teencode": {"ko": "không", "dc": "được"},
+  "phrases": [
+    {"id": "demo-fast-weight-loss", "text": "giảm cân cấp tốc"},
+    {"id": "demo-percent", "text": "hiệu quả 100%"}
+  ]
+}

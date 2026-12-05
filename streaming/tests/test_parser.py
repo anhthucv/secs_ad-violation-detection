@@ -120,3 +120,9 @@ class ParserTests(unittest.TestCase):
 
         self.assertEqual([record.data for record in valid], [self.feed_record, self.ad_record])
         self.assertEqual(invalid, [InvalidRecord(bad, "invalid_field_type", "post_id")])
+
+    def test_escaped_surrogate_is_quarantined_without_dropping_raw_bytes(self):
+        bad = br'{"post_id":"facebook:demo","post_text":"\ud800"}'
+        self.assertEqual(parse_record(bad), InvalidRecord(bad, "invalid_unicode", "post_text"))
+        valid = br'{"post_id":"facebook:demo","post_text":"\ud83d\ude03"}'
+        self.assertEqual(parse_record(valid).data["post_text"], "😃")

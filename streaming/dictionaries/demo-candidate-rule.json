@@ -1,0 +1,5 @@
+{
+  "version": "demo-provisional-v1",
+  "phrase_ids": ["demo-fast-weight-loss", "demo-percent"],
+  "require_ner": false
+}

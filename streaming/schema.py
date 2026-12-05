@@ -75,6 +75,16 @@ def parse_record(raw_json: str | bytes) -> ParsedRecord | InvalidRecord:
         if value is not None and expected_type is not object and type(value) is not expected_type:
             return InvalidRecord(raw_json, "invalid_field_type", field)
 
+    # Escaped lone surrogates can pass JSON parsing but cannot be projected
+    # losslessly into Spark's UTF-8 string columns.
+    for field in ("post_id", "post_text", *OPTIONAL_FIELD_TYPES):
+        value = data.get(field)
+        if isinstance(value, str) and OPTIONAL_FIELD_TYPES.get(field) is not object:
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                return InvalidRecord(raw_json, "invalid_unicode", field)
+
     return ParsedRecord(raw_json, data)
 
 

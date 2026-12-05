@@ -1,0 +1,13 @@
+Fresh final-audit probe
+Docker image and network listing timed out within 8 seconds.
+127.0.0.1:9000 connection refused
+127.0.0.1:9001 connection refused
+VIETREGGUARD_MINIO_ENDPOINT configured: false
+Maven HEAD, official AWS SDK v2 bundle 2.29.52: HTTP 200, Content-Length 641534749 bytes.
+Available disk during probe: 215 MiB. No storage artifacts were downloaded.
+JVM runtime version is recorded separately in full-suite.txt.
+Recheck after available disk increased to 1,143 MiB
+Official MinIO Darwin ARM64 archive URL for RELEASE.2025-10-15T17-29-55Z: HTTP 410.
+Quay manifest unauthenticated HEAD: HTTP 401; this does not establish that the image is missing.
+Docker version and image listing still timed out within 12 seconds.
+No endpoint was supplied. The final blocker is access to a verified working MinIO runtime.
