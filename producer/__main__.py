@@ -17,6 +17,9 @@ def main(argv=None):
     parser.add_argument("--bootstrap-servers", default=os.environ.get("KAFKA_BOOTSTRAP_SERVERS") or "localhost:9092")
     parser.add_argument("--dry-run", action="store_true", help="validate from byte 0 without Kafka or checkpoint writes")
     parser.add_argument("--replay", action="store_true", help="publish from byte 0 and replace progress as records are acknowledged")
+    parser.add_argument("--adapt", action="store_true", help="convert crawler rows to Post Event v0.2.0 via adapter")
+    parser.add_argument("--replay-run-id", default=None, help="replay_run_id assigned when --adapt is enabled")
+    parser.add_argument("--media-uri-prefix", default=None, help="optional URI prefix for media_items when --adapt is enabled")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     counts = Counts()
@@ -29,6 +32,9 @@ def main(argv=None):
             dry_run=args.dry_run,
             replay=args.replay,
             counts=counts,
+            adapt=args.adapt,
+            replay_run_id=args.replay_run_id,
+            media_uri_prefix=args.media_uri_prefix,
         )
     except (OSError, IngestionError, CheckpointError) as exc:
         error = exc
