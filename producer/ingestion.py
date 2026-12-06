@@ -2,9 +2,13 @@ import json
 import logging
 import os
 import stat
+import uuid
 from contextlib import ExitStack
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal
+
+from adapter.post_event import to_post_event
 
 from . import checkpoint
 
@@ -30,8 +34,8 @@ def invalid_constant(value):
     raise ValueError(f"{value} is not a JSON constant")
 
 
-def parse_record(payload):
-    record = json.loads(payload.decode("utf-8"), parse_int=Decimal, parse_constant=invalid_constant)
+def parse_record(payload, *, parse_int=Decimal):
+    record = json.loads(payload.decode("utf-8"), parse_int=parse_int, parse_constant=invalid_constant)
     if not isinstance(record, dict):
         raise ValueError("expected a JSON object")
     return record
@@ -66,13 +70,25 @@ def create_client(bootstrap_servers):
     )
 
 
-def ingest(input_path, topic, bootstrap_servers, *, dry_run, replay, counts):
+def ingest(
+    input_path,
+    topic,
+    bootstrap_servers,
+    *,
+    dry_run,
+    replay,
+    counts,
+    adapt=False,
+    replay_run_id=None,
+    media_uri_prefix=None,
+):
     path = input_path.resolve(strict=True)
     if not stat.S_ISREG(path.stat().st_mode):
         raise IngestionError("input must be a regular JSONL file")
     state_path = checkpoint.checkpoint_for(path)
     destination = [bootstrap_servers, topic]
     client = None
+    run_id = replay_run_id or f"run-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
 
     with ExitStack() as resources:
         if not dry_run:
@@ -101,7 +117,16 @@ def ingest(input_path, topic, bootstrap_servers, *, dry_run, replay, counts):
             digest.update(raw)
             payload = raw.removesuffix(b"\n").removesuffix(b"\r")
             try:
-                record = parse_record(payload)
+                record = parse_record(payload, parse_int=None if adapt else Decimal)
+                if adapt:
+                    event = to_post_event(
+                        record,
+                        event_id=str(uuid.uuid4()),
+                        replay_run_id=run_id,
+                        ingested_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                        media_uri_prefix=media_uri_prefix,
+                    )
+                    payload = json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             except (ValueError, RecursionError) as exc:
                 counts.skipped += 1
                 LOGGER.warning("Byte %d: skipped invalid record: %s", start, exc)
