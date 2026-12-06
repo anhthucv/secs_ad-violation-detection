@@ -1,1 +1,0 @@
-Baseline reproduced: lone escaped surrogate accepted in typed text, overflow serialized as Infinity, and invalid inserted word separator accepted.

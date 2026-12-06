@@ -2,6 +2,7 @@
 
 import os
 import re
+from contextlib import closing
 from urllib.parse import unquote, urlsplit
 
 HADOOP_VERSION = "3.5.0"
@@ -38,8 +39,9 @@ def minio_settings() -> dict[str, str]:
         "fs.s3a.aws.credentials.provider": "software.amazon.awssdk.auth.credentials.EnvironmentVariableCredentialsProvider",
         "fs.s3a.create.conditional.enabled": "false",
         "fs.s3a.change.detection.mode": "none",
-        "fs.s3a.connection.establish.timeout": "5s",
+        "fs.s3a.connection.establish.timeout": "15s",
         "fs.s3a.connection.timeout": "10s",
+        "fs.s3a.connection.request.timeout": "30s",
         "fs.s3a.attempts.maximum": "3",
         "fs.s3a.retry.limit": "2",
     }
@@ -65,10 +67,10 @@ def test_bucket(bucket: str) -> None:
     if not bucket.startswith("vietregguard-test-"):
         raise ValueError("test bucket must start with vietregguard-test-")
     settings = minio_settings()
-    with boto3.client("s3", endpoint_url=settings["fs.s3a.endpoint"],
-                      region_name=settings["fs.s3a.endpoint.region"],
-                      config=Config(s3={"addressing_style": "path"}, connect_timeout=5,
-                                    read_timeout=10, retries={"mode": "standard", "total_max_attempts": 3})) as client:
+    with closing(boto3.client("s3", endpoint_url=settings["fs.s3a.endpoint"],
+                              region_name=settings["fs.s3a.endpoint.region"],
+                              config=Config(s3={"addressing_style": "path"}, connect_timeout=5,
+                                            read_timeout=10, retries={"mode": "standard", "total_max_attempts": 3}))) as client:
         try:
             client.head_bucket(Bucket=bucket)
         except ClientError as exc:

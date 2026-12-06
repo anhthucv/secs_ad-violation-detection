@@ -76,6 +76,7 @@ def local_session(*, kafka: bool = False, s3a: bool = False) -> SparkSession:
 
     packages = []
     jars = []
+    s3a_classpath = []
     for enabled, env, package in (
         (kafka, "SPARK_KAFKA_JARS", KAFKA_CONNECTOR),
         (s3a, "SPARK_S3A_JARS", HADOOP_AWS),
@@ -83,9 +84,17 @@ def local_session(*, kafka: bool = False, s3a: bool = False) -> SparkSession:
         if enabled:
             resolved = os.environ.get(env)
             if resolved:
-                jars.append(resolved)
+                for jar in resolved.split(","):
+                    # Local mode runs the executor in the driver JVM. Preinstalled
+                    # S3A jars can be loaded there without Spark copying them.
+                    if env == "SPARK_S3A_JARS" and jar.startswith("local:"):
+                        s3a_classpath.append(jar.removeprefix("local:"))
+                    else:
+                        jars.append(jar)
             else:
                 packages.append(package)
+    if s3a_classpath:
+        builder = builder.config("spark.driver.extraClassPath", os.pathsep.join(s3a_classpath))
     if jars:
         builder = builder.config("spark.jars", ",".join(jars))
     if packages:

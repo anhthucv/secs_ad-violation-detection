@@ -28,21 +28,31 @@ def load_rule(path: Path) -> CandidateRule:
 
 def route_candidates(data, rule):
     hits = F.exists("phrase_matches", lambda match: match["phrase_id"].isin(*rule.phrase_ids))
+    ner_status = F.col("ner_status")
+    ner_count = F.coalesce(F.size("entities"), F.lit(-1))
+    phrase_status = F.col("phrase_status")
+    phrase_count = F.coalesce(F.size("phrase_matches"), F.lit(-1))
+    ner_ready = ((ner_status == "success") & (ner_count > 0)) | ((ner_status == "no_match") & (ner_count == 0))
+    ner_optional_skip = (ner_status == "skipped") & F.lit(not rule.require_ner)
+    phrase_ready = ((phrase_status == "success") & (phrase_count > 0) & hits.isNotNull()) | (
+        (phrase_status == "no_match") & (phrase_count == 0)
+    )
     reason = (
-        F.when(F.col("status") != "valid", "invalid_record")
-        .when(~F.coalesce(F.col("normalized_text").rlike(r"(?U)\S"), F.lit(False)), "empty_text")
-        .when(F.col("ner_status") == "error", "ner_error")
-        .when(F.lit(rule.require_ner) & ~F.coalesce(F.col("ner_status").isin("success", "no_match"), F.lit(False)),
-              "ner_unavailable")
-        .when(~F.coalesce(F.col("phrase_status").isin("success", "no_match"), F.lit(False))
-              | F.col("phrase_matches").isNull(), "phrase_unavailable")
-        .when((F.col("phrase_status") == "success") & hits, "configured_phrase_match")
+        F.when(F.col("status") == "invalid", "invalid_record")
+        .when(~F.coalesce(F.col("status") == "valid", F.lit(False)), "input_status_unavailable")
+        .when(F.col("normalized_text").isNull(), "normalization_unavailable")
+        .when(~F.col("normalized_text").rlike(r"(?U)\S"), "empty_text")
+        .when(ner_status == "error", "ner_error")
+        .when(~F.coalesce(ner_ready | ner_optional_skip, F.lit(False)), "ner_unavailable")
+        .when(~F.coalesce(phrase_ready, F.lit(False)), "phrase_unavailable")
+        .when((phrase_status == "success") & hits, "configured_phrase_match")
         .otherwise("no_configured_phrase")
     )
     selected = F.col("candidate_reason") == "configured_phrase_match"
     route = (F.when(F.col("candidate_reason") == "invalid_record", "invalid")
              .when(selected, "candidate")
-             .when(F.col("candidate_reason").isin("ner_error", "ner_unavailable", "phrase_unavailable"), "review")
+             .when(F.col("candidate_reason").isin("input_status_unavailable", "normalization_unavailable",
+                                                  "ner_error", "ner_unavailable", "phrase_unavailable"), "review")
              .otherwise("not_candidate"))
     return (data.withColumn("candidate_reason", reason)
             .withColumn("is_candidate", selected)

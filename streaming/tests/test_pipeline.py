@@ -1,12 +1,14 @@
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 
@@ -38,10 +40,12 @@ class EnrichedPipelineTests(unittest.TestCase):
                                encoding="utf-8")
         print(f"Demo topic={self.topic} dictionary={self.version}", flush=True)
 
-    def cli(self, module, *args, expected_exit=0):
+    def cli(self, module, *args, expected_exit=0, expected_error=None):
         command = [sys.executable, "-B", "-m", module, *map(str, args)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=150)
         self.assertEqual(result.returncode, expected_exit, result.stdout + result.stderr)
+        if expected_error is not None:
+            self.assertRegex(result.stderr, expected_error)
         return result.stdout
 
     def publish(self, expected, *extra, skipped=0):
@@ -166,6 +170,9 @@ class EnrichedPipelineTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("SE363_MINIO_INTEGRATION") == "1", "opt-in real MinIO")
     def test_minio_readback_and_restart(self):
+        import boto3
+        from botocore.config import Config
+
         from streaming.job import local_session
         from streaming.s3a import configure_s3a, minio_settings, test_bucket
 
@@ -173,18 +180,82 @@ class EnrichedPipelineTests(unittest.TestCase):
         test_bucket(bucket)
         self.output = f"s3a://{bucket}/{self.topic}"
         rule = ("--candidate-rule", "streaming/dictionaries/demo-candidate-rule.json")
+        self.records[0].update(media_path="fixtures/media/demo.mp4", comments=0, shares=0)
+        payloads = [json.dumps(row, ensure_ascii=False).encode("utf-8") for row in self.records]
+        self.source.write_bytes(b"\n".join(payloads) + b"\n")
         self.publish(3)
         self.assertEqual(self.consume(*rule), 3)
-        self.assertEqual(self.consume(*rule), 0)
-        spark = local_session(s3a=True)
+        settings = minio_settings()
+        with closing(boto3.client("s3", endpoint_url=settings["fs.s3a.endpoint"],
+                                  region_name=settings["fs.s3a.endpoint.region"],
+                                  config=Config(s3={"addressing_style": "path"}))) as client:
+            def parquet_keys():
+                keys = client.list_objects_v2(Bucket=bucket, Prefix=f"{self.topic}/").get("Contents", [])
+                return {item["Key"] for item in keys if item["Key"].endswith(".parquet")}
+
+            before = parquet_keys()
+            self.assertTrue(before)
+            self.assertEqual(self.consume(*rule), 0)
+            self.assertEqual(parquet_keys(), before)
+
+        appended = json.dumps({**self.records[0], "post_id": "facebook:minio-append"}, ensure_ascii=False).encode()
+        with self.source.open("ab") as source:
+            source.write(appended + b"\n")
+        self.publish(1)
+        self.assertEqual(self.consume(*rule), 1)
+        self.publish(4, "--replay")
+        self.assertEqual(self.consume(*rule), 4)
+        spark = local_session(kafka=os.environ.get("SE363_SPARK_KAFKA_INTEGRATION") == "1", s3a=True)
         self.addCleanup(spark.stop)
-        configure_s3a(spark, minio_settings())
-        rows = list(spark.read.parquet(self.output).orderBy("offset").toLocalIterator())
-        self.assertEqual([(r.offset, r.route) for r in rows], [
-            (0, "candidate"), (1, "not_candidate"), (2, "invalid"),
-        ])
+        configure_s3a(spark, settings)
+        df = spark.read.parquet(self.output)
+        expected_types = {
+            "raw_value": "binary",
+            "key": "binary",
+            "offset": "bigint",
+            "phrase_matches": "array<struct<phrase_id:string,text:string,start:int,end:int>>",
+            "entities": "array<struct<type:string,text:string,start:int,end:int,score:double>>",
+            "is_candidate": "boolean",
+            "route": "string",
+        }
+        for field, expected in expected_types.items():
+            self.assertEqual(df.schema[field].dataType.simpleString(), expected, field)
+        rows = df.orderBy("offset").collect()
+        self.assertEqual([r.offset for r in rows], list(range(8)))
+        self.assertEqual([r.route for r in rows], ["candidate", "not_candidate", "invalid", "candidate"] * 2)
+        self.assertTrue(all(r.topic == self.topic and r.partition == 0 for r in rows))
         self.assertEqual(rows[0].crawler.post_id, "facebook:demo-match")
+        self.assertEqual(bytes(rows[0].key), b"facebook:demo-match")
+        self.assertEqual(rows[0].crawler.post_text, self.records[0]["post_text"])
+        self.assertEqual(rows[0].crawler.media_path, "fixtures/media/demo.mp4")
+        self.assertEqual((rows[0].crawler.likes, rows[0].crawler.comments, rows[0].crawler.shares), (0, 0, 0))
+        self.assertEqual(rows[0].normalized_text, "KHÔNG bỏ qua: giảm cân cấp tốc.")
         self.assertEqual(rows[0].phrase_matches[0].text, "giảm cân cấp tốc")
-        self.assertIsNone(rows[0].entities)
-        self.assertEqual([bytes(row.raw_value) for row in rows], self.source.read_bytes().splitlines())
-        print("SPARK04_MINIO_E2E_PASS rows=3 candidate=1 restart=0", flush=True)
+        self.assertEqual((rows[0].ner_status, rows[0].ner_reason), ("skipped", "model_unconfigured"))
+        self.assertTrue(all(row.entities is None and row.ner_model_version is None for row in rows))
+        self.assertEqual(rows[0].dictionary_version, self.version)
+        self.assertEqual(rows[0].candidate_rule_version, "demo-provisional-v1")
+        self.assertEqual([bytes(row.raw_value) for row in rows], [*payloads, appended] * 2)
+        print(f"SPARK04_MINIO_E2E_PASS initial=3 restart=0 append=1 replay=4 rows=8 "
+              f"candidate=4 output={self.output} checkpoint={self.checkpoint}", flush=True)
+        print(f"SPARK04_MINIO_SCHEMA {df.schema.simpleString()}", flush=True)
+
+    @unittest.skipUnless(os.environ.get("SE363_MINIO_INTEGRATION") == "1", "opt-in real S3A")
+    def test_minio_unreachable_does_not_commit_offsets(self):
+        bucket = os.environ["VIETREGGUARD_MINIO_TEST_BUCKET"]
+        self.publish(3)
+        with socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            port = reserved.getsockname()[1]
+        # Release the port so the kernel rejects connections rather than silently
+        # dropping SYN packets on a bound, non-listening socket on macOS.
+        with patch.dict(os.environ, {"VIETREGGUARD_MINIO_ENDPOINT": f"http://127.0.0.1:{port}"}):
+            result = self.cli("streaming.pipeline", "--topic", self.topic, "--bootstrap-servers", self.bootstrap,
+                              "--output", f"s3a://{bucket}/{self.topic}", "--checkpoint", self.checkpoint,
+                              "--redis-version", self.version, "--available-now", expected_exit=1,
+                              expected_error=r"Connection refused|Unable to execute HTTP request")
+        self.assertNotIn("batch=", result)
+        self.assertFalse((self.checkpoint / "commits").exists())
+        self.assertFalse((self.checkpoint / "offsets").exists())
+        self.assertFalse((self.checkpoint / "vietregguard-pipeline.json").exists())
+        print("SPARK04_MINIO_UNREACHABLE_PASS offsets_committed=0", flush=True)
