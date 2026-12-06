@@ -1,0 +1,1 @@
+PASS Redis snapshot immutable for loaded worker input; mutated key refused by existing checkpoint

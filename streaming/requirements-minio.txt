@@ -1,0 +1,2 @@
+# Only needed for explicit provisioning of a test bucket.
+boto3>=1.36,<2

@@ -1,0 +1,1 @@
+PASS Redis real refused connection; exception does not include URL

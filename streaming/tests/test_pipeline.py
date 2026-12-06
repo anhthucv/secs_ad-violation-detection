@@ -1,0 +1,190 @@
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from uuid import uuid4
+
+
+@unittest.skipUnless(os.environ.get("SE363_ENRICHED_E2E") == "1", "opt-in Kafka/Redis demo")
+class EnrichedPipelineTests(unittest.TestCase):
+    def setUp(self):
+        from kafka.admin import KafkaAdminClient, NewTopic
+        from streaming.dictionary import seed_snapshot
+        from streaming.tests.test_parser import crawler_fixtures
+
+        artifacts = os.environ.get("SE363_E2E_ARTIFACTS")
+        self.root = Path(tempfile.mkdtemp(prefix="se363-enriched-", dir=artifacts) if artifacts else
+                         self.enterContext(tempfile.TemporaryDirectory(prefix="se363-enriched-")))
+        self.bootstrap = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+        self.topic = f"se363-enriched-{uuid4().hex[:12]}"
+        self.source = self.root / "posts.jsonl"
+        self.output = self.root / "parquet"
+        self.checkpoint = self.root / "checkpoint"
+        self.version = seed_snapshot(Path("streaming/dictionaries/demo.json"))
+        with closing(KafkaAdminClient(bootstrap_servers=self.bootstrap)) as admin:
+            admin.create_topics([NewTopic(self.topic, 1, 1)])
+        feed, _, _ = crawler_fixtures()
+        self.records = [
+            {**feed, "post_id": "facebook:demo-match", "post_text": "ＫＯ bỏ qua: giảm cân cấp tốc.", "likes": 0},
+            {**feed, "post_id": "facebook:demo-no-match", "post_text": "Thông tin cửa hàng hôm nay."},
+            {**feed, "post_id": None, "post_text": "Fixture lỗi ID"},
+        ]
+        self.source.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in self.records),
+                               encoding="utf-8")
+        print(f"Demo topic={self.topic} dictionary={self.version}", flush=True)
+
+    def cli(self, module, *args, expected_exit=0):
+        command = [sys.executable, "-B", "-m", module, *map(str, args)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=150)
+        self.assertEqual(result.returncode, expected_exit, result.stdout + result.stderr)
+        return result.stdout
+
+    def publish(self, expected, *extra, skipped=0):
+        result = self.cli("producer", "--input", self.source, "--topic", self.topic,
+                          "--bootstrap-servers", self.bootstrap, *extra, expected_exit=2 if skipped else 0)
+        self.assertIn(f"sent={expected} ", result)
+        self.assertIn(f"skipped={skipped} ", result)
+        print(result.strip(), flush=True)
+
+    def consume(self, *extra):
+        result = self.cli("streaming.pipeline", "--topic", self.topic, "--bootstrap-servers", self.bootstrap,
+                          "--output", self.output, "--checkpoint", self.checkpoint, "--redis-version",
+                          self.version, "--available-now", *extra)
+        print(result.strip(), flush=True)
+        return sum(int(rows) for rows in re.findall(r"^batch=\d+ rows=(\d+)$", result, re.MULTILINE))
+
+    def test_phrase_match_no_match_invalid_and_restart(self):
+        from streaming.job import local_session
+
+        self.publish(3)
+        self.assertEqual(self.consume(), 3)
+        before = sorted(self.output.rglob("*.parquet"))
+        self.assertTrue(before)
+        self.assertEqual(self.consume(), 0)
+        self.assertEqual(before, sorted(self.output.rglob("*.parquet")))
+        spark = local_session(kafka=os.environ.get("SE363_SPARK_KAFKA_INTEGRATION") == "1")
+        self.addCleanup(spark.stop)
+        frame = spark.read.parquet(str(self.output))
+        rows = list(frame.orderBy("offset").toLocalIterator())
+        self.assertEqual([(r.offset, r.phrase_status) for r in rows], [(0, "success"), (1, "no_match"), (2, "skipped")])
+        self.assertEqual(rows[0].crawler.post_text, self.records[0]["post_text"])
+        self.assertEqual(rows[0].normalized_text, "KHÔNG bỏ qua: giảm cân cấp tốc.")
+        match = rows[0].phrase_matches[0]
+        self.assertEqual((match.phrase_id, match.text, match.start, match.end),
+                         ("demo-fast-weight-loss", "giảm cân cấp tốc", 14, 30))
+        self.assertEqual(rows[0].normalized_text[match.start:match.end], "giảm cân cấp tốc")
+        self.assertEqual(rows[1].phrase_matches, [])
+        self.assertEqual((rows[2].status, rows[2].error_field), ("invalid", "post_id"))
+        self.assertEqual([bytes(row.raw_value) for row in rows], self.source.read_bytes().splitlines())
+        self.assertTrue(all(row.topic == self.topic and row.partition == 0 for row in rows))
+        self.assertEqual([row.dictionary_version for row in rows], [self.version] * 3)
+        frame.select("offset", "status", "normalized_text", "phrase_status",
+                     "phrase_matches", "dictionary_version").orderBy("offset").show(truncate=False)
+        print(f"SPARK02_E2E_PASS rows=3 restart_new_files=0 raw_bytes_match=true artifacts={self.root}", flush=True)
+
+    def test_ner_unconfigured_is_explicit_on_stream_and_restart(self):
+        from streaming.job import local_session
+
+        self.publish(3)
+        self.assertEqual(self.consume("--ner"), 3)
+        self.assertEqual(self.consume("--ner"), 0)
+        spark = local_session(kafka=os.environ.get("SE363_SPARK_KAFKA_INTEGRATION") == "1")
+        self.addCleanup(spark.stop)
+        frame = spark.read.parquet(str(self.output))
+        rows = list(frame.orderBy("offset").toLocalIterator())
+        self.assertEqual([(r.offset, r.ner_status, r.ner_reason) for r in rows], [
+            (0, "skipped", "model_unconfigured"),
+            (1, "skipped", "model_unconfigured"),
+            (2, "skipped", "invalid_or_empty"),
+        ])
+        self.assertTrue(all(row.entities is None and row.ner_model_version is None for row in rows))
+        self.assertEqual([r.phrase_status for r in rows], ["success", "no_match", "skipped"])
+        frame.select("offset", "phrase_status", "ner_status", "ner_reason", "entities").orderBy("offset").show()
+        print("SPARK03_NO_MODEL_PIPELINE_PASS rows=3 inference_not_run", flush=True)
+
+    def test_candidates_local_restart_append_and_producer_replay(self):
+        from kafka import KafkaProducer
+        from streaming.job import local_session
+
+        rule = ("--candidate-rule", "streaming/dictionaries/demo-candidate-rule.json")
+        self.records[0].update(media_path="fixtures/media/demo.mp4", comments=0, shares=0)
+        self.records[1] = {"post_id": "facebook:demo-minimal", "post_text": "Thông tin cửa hàng hôm nay.",
+                           "media_path": None}
+        self.records.append({"post_id": "facebook:demo-empty", "post_text": ""})
+        malformed = b'{"post_id": "facebook:demo-broken", "post_text":'
+        payloads = [json.dumps(row, ensure_ascii=False).encode("utf-8") for row in self.records]
+        self.source.write_bytes(b"\n".join([*payloads[:2], malformed, *payloads[2:]]) + b"\n")
+        self.publish(4, skipped=1)
+        # The real Producer correctly skips malformed lines. Inject the same bytes
+        # via a real Kafka client solely to verify Spark can quarantine them.
+        with closing(KafkaProducer(bootstrap_servers=self.bootstrap)) as producer:
+            producer.send(self.topic, value=malformed).get(timeout=15)
+        self.assertEqual(self.consume(*rule), 5)
+        before = sorted(self.output.rglob("*.parquet"))
+        self.assertTrue(before)
+        self.assertEqual(self.consume(*rule), 0)
+        self.assertEqual(before, sorted(self.output.rglob("*.parquet")))
+
+        appended = {**self.records[0], "post_id": "facebook:demo-append"}
+        appended_payload = json.dumps(appended, ensure_ascii=False).encode("utf-8")
+        with self.source.open("a", encoding="utf-8") as source:
+            source.write(json.dumps(appended, ensure_ascii=False) + "\n")
+        self.publish(1)
+        self.assertEqual(self.consume(*rule), 1)
+        self.publish(5, "--replay", skipped=1)
+        self.assertEqual(self.consume(*rule), 5)
+        spark = local_session(kafka=os.environ.get("SE363_SPARK_KAFKA_INTEGRATION") == "1")
+        self.addCleanup(spark.stop)
+        df = spark.read.parquet(str(self.output))
+        rows = list(df.orderBy("offset").toLocalIterator())
+        self.assertEqual([r.offset for r in rows], list(range(11)))
+        routes = ["candidate", "not_candidate", "invalid", "not_candidate"]
+        self.assertEqual([r.route for r in rows], [*routes, "invalid", "candidate", *routes, "candidate"])
+        self.assertEqual([r.crawler.post_id for r in rows if r.is_candidate],
+                         ["facebook:demo-match", "facebook:demo-append"] * 2)
+        self.assertEqual([bytes(r.raw_value) for r in rows], [*payloads, malformed, appended_payload, *payloads, appended_payload])
+        self.assertEqual(rows[4].error_reason, "malformed_json")
+        self.assertEqual(rows[3].candidate_reason, "empty_text")
+        self.assertEqual(rows[0].crawler.media_path, "fixtures/media/demo.mp4")
+        self.assertEqual((rows[0].crawler.likes, rows[0].crawler.comments, rows[0].crawler.shares), (0, 0, 0))
+        self.assertIsNone(rows[1].crawler.platform)
+        self.assertIsNone(rows[1].crawler.media_path)
+        self.assertEqual(rows[0].crawler.post_text, self.records[0]["post_text"])
+        self.assertEqual(rows[0].phrase_matches[0].text, "giảm cân cấp tốc")
+        self.assertEqual(rows[0].ner_reason, "model_unconfigured")
+        self.assertIsNone(rows[0].entities)
+        self.assertTrue(all(r.topic == self.topic and r.partition == 0 for r in rows))
+        df.select("crawler.post_id", "crawler.post_text", "normalized_text", "phrase_matches", "ner_status",
+                  "entities", "is_candidate", "candidate_reason", "topic", "partition", "offset",
+                  "route").orderBy("offset").show(truncate=False, vertical=True)
+        print(f"SPARK04_LOCAL_E2E_PASS initial=5 restart=0 append=1 replay=5 total=11 candidate=4 output={self.output}", flush=True)
+
+    @unittest.skipUnless(os.environ.get("SE363_MINIO_INTEGRATION") == "1", "opt-in real MinIO")
+    def test_minio_readback_and_restart(self):
+        from streaming.job import local_session
+        from streaming.s3a import configure_s3a, minio_settings, test_bucket
+
+        bucket = os.environ["VIETREGGUARD_MINIO_TEST_BUCKET"]
+        test_bucket(bucket)
+        self.output = f"s3a://{bucket}/{self.topic}"
+        rule = ("--candidate-rule", "streaming/dictionaries/demo-candidate-rule.json")
+        self.publish(3)
+        self.assertEqual(self.consume(*rule), 3)
+        self.assertEqual(self.consume(*rule), 0)
+        spark = local_session(s3a=True)
+        self.addCleanup(spark.stop)
+        configure_s3a(spark, minio_settings())
+        rows = list(spark.read.parquet(self.output).orderBy("offset").toLocalIterator())
+        self.assertEqual([(r.offset, r.route) for r in rows], [
+            (0, "candidate"), (1, "not_candidate"), (2, "invalid"),
+        ])
+        self.assertEqual(rows[0].crawler.post_id, "facebook:demo-match")
+        self.assertEqual(rows[0].phrase_matches[0].text, "giảm cân cấp tốc")
+        self.assertIsNone(rows[0].entities)
+        self.assertEqual([bytes(row.raw_value) for row in rows], self.source.read_bytes().splitlines())
+        print("SPARK04_MINIO_E2E_PASS rows=3 candidate=1 restart=0", flush=True)

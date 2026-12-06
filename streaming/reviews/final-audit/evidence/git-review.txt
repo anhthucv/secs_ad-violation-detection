@@ -1,0 +1,83 @@
+ M streaming/job.py
+ M streaming/requirements.txt
+ M streaming/schema.py
+ M streaming/tests/test_parser.py
+ M streaming/tests/test_spark.py
+?? streaming/README.md
+?? streaming/candidates.py
+?? streaming/dictionaries/
+?? streaming/dictionary.py
+?? streaming/enrichment.py
+?? streaming/ner.py
+?? streaming/normalization.py
+?? streaming/phrases.py
+?? streaming/pipeline.py
+?? streaming/redis-demo.conf
+?? streaming/requirements-minio.txt
+?? streaming/requirements-ner.txt
+?? streaming/reviews/
+?? streaming/s3a.py
+?? streaming/spark_ner.py
+?? streaming/tests/test_candidates.py
+?? streaming/tests/test_enrichment.py
+?? streaming/tests/test_ner.py
+?? streaming/tests/test_pipeline.py
+?? streaming/tests/test_redis.py
+?? streaming/tests/test_storage.py
+ streaming/job.py               | 79 ++++++++++++++++++++++++++----------------
+ streaming/requirements.txt     |  2 ++
+ streaming/schema.py            | 10 ++++++
+ streaming/tests/test_parser.py |  6 ++++
+ streaming/tests/test_spark.py  |  4 +++
+ 5 files changed, 72 insertions(+), 29 deletions(-)
+streaming/README.md
+streaming/candidates.py
+streaming/dictionaries/demo-candidate-rule.json
+streaming/dictionaries/demo.json
+streaming/dictionary.py
+streaming/enrichment.py
+streaming/ner.py
+streaming/normalization.py
+streaming/phrases.py
+streaming/pipeline.py
+streaming/redis-demo.conf
+streaming/requirements-minio.txt
+streaming/requirements-ner.txt
+streaming/reviews/final-audit/01_ARCHITECTURE.md
+streaming/reviews/final-audit/02_CODE_REVIEW.md
+streaming/reviews/final-audit/03_TEST_RESULTS.md
+streaming/reviews/final-audit/04_REMAINING_WORK.md
+streaming/reviews/final-audit/FINAL_HANDOFF.md
+streaming/reviews/final-audit/evidence/final-suite.txt
+streaming/reviews/final-audit/evidence/full-suite.txt
+streaming/reviews/final-audit/evidence/git-review.txt
+streaming/reviews/final-audit/evidence/phase1-reproduction.txt
+streaming/reviews/final-audit/evidence/phase2-4-focused.txt
+streaming/reviews/final-audit/evidence/redis-snapshot-drift.txt
+streaming/reviews/final-audit/evidence/redis-unavailable.txt
+streaming/reviews/final-audit/evidence/retained-parquet-readback.txt
+streaming/reviews/final-audit/evidence/storage-probe.txt
+streaming/reviews/overnight/00-plan.md
+streaming/reviews/overnight/02-normalization-redis.md
+streaming/reviews/overnight/03-ner-onnx.md
+streaming/reviews/overnight/04-minio-parquet.md
+streaming/reviews/overnight/FINAL_REVIEW.md
+streaming/reviews/overnight/evidence/02-03-retest.txt
+streaming/reviews/overnight/evidence/02-a.txt
+streaming/reviews/overnight/evidence/02-b.txt
+streaming/reviews/overnight/evidence/02-c-unit.txt
+streaming/reviews/overnight/evidence/02-d-runtime.txt
+streaming/reviews/overnight/evidence/03-b.txt
+streaming/reviews/overnight/evidence/final-retest.txt
+streaming/reviews/overnight/evidence/final-suite.txt
+streaming/reviews/overnight/evidence/final-verified.txt
+streaming/reviews/overnight/evidence/redis-unavailable.txt
+streaming/s3a.py
+streaming/spark_ner.py
+streaming/tests/test_candidates.py
+streaming/tests/test_enrichment.py
+streaming/tests/test_ner.py
+streaming/tests/test_pipeline.py
+streaming/tests/test_redis.py
+streaming/tests/test_storage.py
+1641df2

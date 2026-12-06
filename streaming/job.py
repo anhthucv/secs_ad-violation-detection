@@ -40,7 +40,10 @@ def _parse_value(value):
             if kind is int and not -(2**63) <= field_value < 2**63:
                 return "invalid", "integer_out_of_range", name, None
             if kind is object:
-                field_value = json.dumps(field_value, separators=(",", ":"))
+                try:
+                    field_value = json.dumps(field_value, separators=(",", ":"), allow_nan=False)
+                except (ValueError, RecursionError):
+                    return "invalid", "invalid_annotation_value", name, None
         fields.append(field_value)
     return "valid", None, None, tuple(fields)
 
@@ -56,7 +59,7 @@ def parse_messages(messages: DataFrame) -> DataFrame:
     return parsed.select(*KAFKA_METADATA, "raw_value", "parsed.*")
 
 
-def local_session(*, kafka: bool = False) -> SparkSession:
+def local_session(*, kafka: bool = False, s3a: bool = False) -> SparkSession:
     os.environ["PYSPARK_PYTHON"] = sys.executable
     builder = (
         SparkSession.builder.appName("VietRegGuard SPARK-01")
@@ -66,16 +69,55 @@ def local_session(*, kafka: bool = False) -> SparkSession:
         .config("spark.driver.bindAddress", "127.0.0.1")
         .config("spark.ui.enabled", "false")
         .config("spark.sql.shuffle.partitions", "2")
+        .config("spark.sql.execution.arrow.maxRecordsPerBatch", "100")
         .config("spark.sql.session.timeZone", "UTC")
     )
-    if kafka:
-        # Optional pre-resolved jars for offline runs. Match the connector above.
-        jars = os.environ.get("SPARK_KAFKA_JARS")
-        if jars:
-            builder = builder.config("spark.jars", jars)
-        else:
-            builder = builder.config("spark.jars.packages", KAFKA_CONNECTOR)
+    from streaming.s3a import HADOOP_AWS
+
+    packages = []
+    jars = []
+    for enabled, env, package in (
+        (kafka, "SPARK_KAFKA_JARS", KAFKA_CONNECTOR),
+        (s3a, "SPARK_S3A_JARS", HADOOP_AWS),
+    ):
+        if enabled:
+            resolved = os.environ.get(env)
+            if resolved:
+                jars.append(resolved)
+            else:
+                packages.append(package)
+    if jars:
+        builder = builder.config("spark.jars", ",".join(jars))
+    if packages:
+        builder = builder.config("spark.jars.packages", ",".join(packages))
     return builder.getOrCreate()
+
+
+def read_kafka(spark, bootstrap_servers, topic, starting_offsets, max_offsets_per_trigger):
+    if max_offsets_per_trigger < 1:
+        raise ValueError("max_offsets_per_trigger must be positive")
+    return (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", bootstrap_servers)
+        .option("subscribe", topic)
+        .option("startingOffsets", starting_offsets)
+        .option("maxOffsetsPerTrigger", max_offsets_per_trigger)
+        .load()
+    )
+
+
+def write_parquet(data, output, checkpoint, available_now, partition_column="status"):
+    writer = (
+        data.writeStream.format("parquet")
+        .outputMode("append")
+        .partitionBy(partition_column)
+        .option("checkpointLocation", str(checkpoint))
+    )
+    if available_now:
+        writer = writer.trigger(availableNow=True)
+    else:
+        writer = writer.trigger(processingTime="5 seconds")
+    return writer.start(str(output))
 
 
 def start_query(
@@ -93,29 +135,8 @@ def start_query(
     checkpoint = checkpoint.resolve()
     if output.is_relative_to(checkpoint) or checkpoint.is_relative_to(output):
         raise ValueError("output and checkpoint must be separate directories")
-    if max_offsets_per_trigger < 1:
-        raise ValueError("max_offsets_per_trigger must be positive")
-
-    messages = (
-        spark.readStream.format("kafka")
-        .option("kafka.bootstrap.servers", bootstrap_servers)
-        .option("subscribe", topic)
-        .option("startingOffsets", starting_offsets)
-        .option("maxOffsetsPerTrigger", max_offsets_per_trigger)
-        .load()
-    )
-    # One file sink commits both outcomes in the same micro-batch.
-    writer = (
-        parse_messages(messages).writeStream.format("parquet")
-        .outputMode("append")
-        .partitionBy("status")
-        .option("checkpointLocation", str(checkpoint))
-    )
-    if available_now:
-        writer = writer.trigger(availableNow=True)
-    else:
-        writer = writer.trigger(processingTime="5 seconds")
-    return writer.start(str(output))
+    messages = read_kafka(spark, bootstrap_servers, topic, starting_offsets, max_offsets_per_trigger)
+    return write_parquet(parse_messages(messages), output, checkpoint, available_now)
 
 
 def main():

@@ -1,0 +1,1 @@
+REDIS_UNAVAILABLE_PASS sanitized_error=Redis dictionary is unavailable or configuration is invalid
