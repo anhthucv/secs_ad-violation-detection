@@ -1,0 +1,227 @@
+{
+  "healthcare": {
+    "label": "Healthcare",
+    "tiki_category_id": 2307,
+    "excluded_category_ids": ["4384", "1882"],
+    "queries": [
+      {
+        "keyword": "máy đo huyết áp",
+        "product_category": "khac",
+        "tiki_category_id": 2307,
+        "match_any_groups": [["do", "huyet", "ap"]]
+      },
+      {
+        "keyword": "nhiệt kế điện tử",
+        "product_category": "khac",
+        "tiki_category_id": 2307,
+        "match_any_groups": [["nhiet", "ke"]]
+      },
+      {
+        "keyword": "máy đo đường huyết",
+        "product_category": "tim_mach_tieu_duong",
+        "tiki_category_id": 2307,
+        "match_any_groups": [["duong", "huyet"]]
+      },
+      {
+        "keyword": "máy xông khí dung",
+        "product_category": "khac",
+        "tiki_category_id": 2307,
+        "match_any_groups": [["xong", "khi", "dung"], ["xong", "mui", "hong"]]
+      },
+      {
+        "keyword": "băng gạc y tế",
+        "product_category": "khac",
+        "tiki_category_id": 2307,
+        "match_any_groups": [["bang", "gac"], ["gac", "y", "te"], ["bang", "keo", "y", "te"], ["bong", "y", "te"], ["gac"]]
+      },
+      {
+        "keyword": "máy massage giảm đau xương khớp",
+        "product_category": "xuong_khop",
+        "tiki_category_id": 2307,
+        "match_any_groups": [["massage"]]
+      }
+    ],
+    "tiki_categories": [
+      {"tiki_category_id": 11903, "url_key": "dung-cu-theo-doi-suc-khoe", "product_category": "khac", "label": "Dụng cụ theo dõi sức khỏe"},
+      {"tiki_category_id": 11925, "url_key": "may-xong-mui-hong", "product_category": "khac", "label": "Máy xông mũi họng"},
+      {"tiki_category_id": 11929, "url_key": "dung-cu-so-cuu", "product_category": "khac", "label": "Dụng cụ sơ cứu"},
+      {"tiki_category_id": 2342, "url_key": "thiet-bi-y-te-chuyen-dung", "product_category": "khac", "label": "Thiết bị y tế chuyên dụng"}
+    ]
+  },
+  "pharmaceuticals": {
+    "label": "Pharmaceuticals",
+    "tiki_category_id": 1520,
+    "allowed_category_ids": ["71066", "71074", "71067", "71076", "11867", "11869"],
+    "excluded_category_ids": ["4384", "1882"],
+    "queries": [
+      {
+        "keyword": "thuốc paracetamol",
+        "product_category": "khac",
+        "tiki_category_id": 71074,
+        "allowed_category_ids": ["71066", "71074"],
+        "match_any_groups": [["paracetamol"], ["partamol"], ["hapacol"], ["panadol"], ["efferalgan"]]
+      },
+      {
+        "keyword": "thuốc loratadin",
+        "product_category": "khac",
+        "tiki_category_id": 71074,
+        "allowed_category_ids": ["71066", "71074"],
+        "match_any_groups": [["loratadin"], ["chong", "di", "ung"]]
+      },
+      {
+        "keyword": "thuốc dạ dày",
+        "product_category": "tieu_hoa",
+        "tiki_category_id": 1520,
+        "allowed_category_ids": ["71066", "71074", "11869"],
+        "match_any_groups": [["da", "day"], ["thuoc", "da", "day"]]
+      },
+      {
+        "keyword": "thuốc bôi ngoài da",
+        "product_category": "khac",
+        "tiki_category_id": 1520,
+        "allowed_category_ids": ["71066", "71074", "71076", "1592"],
+        "match_any_groups": [["ngoai", "da"], ["boi", "da"]]
+      },
+      {
+        "keyword": "thuốc nhỏ mắt",
+        "product_category": "khac",
+        "tiki_category_id": 1520,
+        "allowed_category_ids": ["71066", "71074", "11867"],
+        "match_any_groups": [["nho", "mat"]]
+      }
+    ],
+    "tiki_categories": [
+      {"tiki_category_id": 71074, "url_key": "thuoc-khong-ke-don", "product_category": "khac", "label": "Thuốc không kê đơn"},
+      {"tiki_category_id": 71076, "url_key": "san-pham-giam-dau-dung-ngoai-da", "product_category": "khac", "label": "Sản phẩm giảm đau dùng ngoài da"},
+      {"tiki_category_id": 71067, "url_key": "cham-soc-mui", "product_category": "khac", "label": "Chăm sóc mũi"}
+    ]
+  },
+  "cosmetics": {
+    "label": "Cosmetics",
+    "tiki_category_id": 1520,
+    "excluded_category_ids": ["2322", "2307", "71066", "8142", "4384", "1882"],
+    "queries": [
+      {
+        "keyword": "kem chống nắng",
+        "product_category": "lam_dep",
+        "tiki_category_id": 1582,
+        "match_any_groups": [["chong", "nang"]]
+      },
+      {
+        "keyword": "serum dưỡng sáng da",
+        "product_category": "lam_dep",
+        "tiki_category_id": 1582,
+        "match_any_groups": [["serum", "sang", "da"], ["tinh", "chat", "sang", "da"], ["duong", "trang"], ["brightening"]]
+      },
+      {
+        "keyword": "kem dưỡng da",
+        "product_category": "lam_dep",
+        "tiki_category_id": 1582,
+        "match_any_groups": [["kem", "duong"]]
+      },
+      {
+        "keyword": "serum trị nám",
+        "product_category": "lam_dep",
+        "tiki_category_id": 1582,
+        "match_any_groups": [["nam"], ["tan", "nhang"], ["melasma"]]
+      },
+      {
+        "keyword": "kem trị mụn",
+        "product_category": "lam_dep",
+        "tiki_category_id": 1582,
+        "match_any_groups": [["mun"], ["acne"]]
+      },
+      {
+        "keyword": "dầu gội giảm rụng tóc",
+        "product_category": "lam_dep",
+        "tiki_category_id": 1591,
+        "match_any_groups": [["dau", "goi", "rung"], ["dau", "goi", "moc", "toc"], ["dau", "goi"]]
+      }
+    ],
+    "tiki_categories": [
+      {"tiki_category_id": 3422, "url_key": "kem-chong-nang", "product_category": "lam_dep", "label": "Kem chống nắng"},
+      {"tiki_category_id": 53350, "url_key": "serum", "product_category": "lam_dep", "label": "Serum"},
+      {"tiki_category_id": 17170, "url_key": "kem-va-sua-duong-da", "product_category": "lam_dep", "label": "Kem và sữa dưỡng da"},
+      {"tiki_category_id": 3426, "url_key": "san-pham-tri-mun-va-seo", "product_category": "lam_dep", "label": "Sản phẩm trị mụn và sẹo"},
+      {"tiki_category_id": 1591, "url_key": "cham-soc-toc-va-da-dau", "product_category": "lam_dep", "label": "Chăm sóc tóc và da đầu"}
+    ]
+  },
+  "dietary_supplements": {
+    "label": "Dietary Supplements",
+    "tiki_category_id": 2322,
+    "excluded_category_ids": ["4384", "1882"],
+    "queries": [
+      {
+        "keyword": "viên uống vitamin C",
+        "product_category": "mien_dich",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["vitamin", "c"]]
+      },
+      {
+        "keyword": "viên uống glucosamine",
+        "product_category": "xuong_khop",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["glucosamine"]]
+      },
+      {
+        "keyword": "viên uống collagen",
+        "product_category": "lam_dep",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["collagen"]]
+      },
+      {
+        "keyword": "men vi sinh",
+        "product_category": "tieu_hoa",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["men", "vi", "sinh"], ["loi", "khuan"], ["probiotic"], ["men", "tieu", "hoa"]]
+      },
+      {
+        "keyword": "viên uống hỗ trợ giấc ngủ",
+        "product_category": "than_kinh_giac_ngu",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["giac", "ngu"], ["ngu", "ngon"], ["mat", "ngu"], ["sleep"]]
+      },
+      {
+        "keyword": "viên uống omega 3",
+        "product_category": "tim_mach_tieu_duong",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["omega"]]
+      },
+      {
+        "keyword": "viên uống hỗ trợ gan",
+        "product_category": "gan",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["gan"], ["liver"]]
+      },
+      {
+        "keyword": "viên uống giảm cân",
+        "product_category": "giam_can",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["giam", "can"], ["giam", "mo"], ["thon", "gon"]]
+      },
+      {
+        "keyword": "viên uống canxi",
+        "product_category": "tang_can_chieu_cao",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["canxi"], ["calcium"]]
+      },
+      {
+        "keyword": "viên uống hỗ trợ sinh lý",
+        "product_category": "sinh_ly",
+        "tiki_category_id": 2322,
+        "match_any_groups": [["sinh", "ly"]]
+      }
+    ],
+    "tiki_categories": [
+      {"tiki_category_id": 55950, "url_key": "vitamin-va-khoang-chat", "product_category": "mien_dich", "label": "Vitamin và Khoáng chất"},
+      {"tiki_category_id": 56014, "url_key": "co-xuong-khop", "product_category": "xuong_khop", "label": "Cơ xương khớp"},
+      {"tiki_category_id": 2826, "url_key": "thuc-pham-chuc-nang-lam-dep", "product_category": "lam_dep", "label": "Thực phẩm chức năng làm đẹp"},
+      {"tiki_category_id": 11869, "url_key": "ho-tro-tieu-hoa", "product_category": "tieu_hoa", "label": "Hỗ trợ tiêu hóa"},
+      {"tiki_category_id": 11861, "url_key": "ho-tro-tri-nao", "product_category": "than_kinh_giac_ngu", "label": "Hỗ trợ trí não"},
+      {"tiki_category_id": 11871, "url_key": "ho-tro-tim-mach", "product_category": "tim_mach_tieu_duong", "label": "Hỗ trợ tim mạch"},
+      {"tiki_category_id": 11863, "url_key": "ho-tro-tieu-duong", "product_category": "tim_mach_tieu_duong", "label": "Hỗ trợ tiểu đường"},
+      {"tiki_category_id": 11875, "url_key": "thai-doc-co-the", "product_category": "gan", "label": "Thải độc cơ thể"},
+      {"tiki_category_id": 56030, "url_key": "sinh-ly-noi-tiet-to", "product_category": "sinh_ly", "label": "Sinh lý - Nội tiết tố"}
+    ]
+  }
+}

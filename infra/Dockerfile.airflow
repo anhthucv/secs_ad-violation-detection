@@ -23,9 +23,12 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN /opt/se363-venv/bin/python -m playwright install chromium
 
 COPY crawler/fb_feed.py crawler/ad_library.py crawler/crawl_posts.py /opt/se363/crawler/
+COPY crawler/tiki.py /opt/se363/crawler/
+COPY crawler/tiki_crawler /opt/se363/crawler/tiki_crawler
 COPY producer/__main__.py producer/ingestion.py producer/checkpoint.py /opt/se363/producer/
 
 # Airflow's PostgreSQL metadata store uses both sync and async connections.
 RUN pip install --no-cache-dir 'apache-airflow==3.4.0' 'asyncpg==0.31.0'
 
 COPY airflow/dags/crawl_to_kafka.py /opt/airflow/dags/
+COPY airflow/dags/tiki_crawl_to_kafka.py /opt/airflow/dags/
