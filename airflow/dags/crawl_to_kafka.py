@@ -138,7 +138,7 @@ def check_output(result):
 def publish_kafka(path):
     bootstrap = os.environ.get('KAFKA_BOOTSTRAP_SERVERS') or 'kafka:19092'
     command = [RUNTIME, '-u', '-m', 'producer', '--input', path,
-               '--topic', 'posts.raw', '--bootstrap-servers', bootstrap]
+               '--topic', 'posts.raw', '--bootstrap-servers', bootstrap, '--adapt']
     LOGGER.info('Publishing %s to posts.raw via %s', path, bootstrap)
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT, timeout=PUBLISH_TIMEOUT.total_seconds())
@@ -146,7 +146,10 @@ def publish_kafka(path):
         raise AirflowException('Kafka Producer exceeded its execution timeout') from None
 
     if result.returncode == 2:
-        raise AirflowFailException('Producer skipped invalid JSONL records; check the Producer log for byte offsets')
+        # Rows without text or with unknown media cannot become Post Events, and the checkpoint
+        # has already moved past them, so failing the run would not recover them.
+        LOGGER.warning('Producer skipped records that are not valid Post Events; see the Producer log for byte offsets')
+        return
     if result.returncode != 0:
         raise AirflowException(f'Kafka Producer exited with code {result.returncode}')
 

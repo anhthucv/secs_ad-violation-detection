@@ -101,10 +101,12 @@ class TikiCrawlToKafkaTests(unittest.TestCase):
                 pipeline.publish_kafka(path)
             run.assert_called_once_with(
                 [pipeline.RUNTIME, '-u', '-m', 'producer', '--input', path, '--topic', 'posts.raw',
-                 '--bootstrap-servers', 'kafka:19092'],
+                 '--bootstrap-servers', 'kafka:19092', '--adapt'],
                 cwd=pipeline.PROJECT_ROOT, timeout=1200,
             )
-        for code, error in [(1, AirflowException), (2, AirflowFailException)]:
+        with patch.object(pipeline.subprocess, 'run', return_value=SimpleNamespace(returncode=2)):
+            pipeline.publish_kafka(path)  # skipped non-event rows only warn
+        for code, error in [(1, AirflowException)]:
             with self.subTest(code=code), patch.object(
                 pipeline.subprocess, 'run', return_value=SimpleNamespace(returncode=code),
             ):

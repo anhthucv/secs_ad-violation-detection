@@ -1,26 +1,28 @@
-"""Read crawler events from Kafka and persist classified records locally."""
+"""Read Post Events from Kafka and persist classified records locally."""
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession, functions as F, types as T
 
-from streaming.schema import InvalidRecord, OPTIONAL_FIELD_TYPES, parse_record
+from streaming.schema import EVENT_FIELD_TYPES, InvalidRecord, parse_record
 
 
 KAFKA_CONNECTOR = "org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0"
 KAFKA_METADATA = ("topic", "partition", "offset", "timestamp", "timestampType", "key")
-CRAWLER_FIELDS = {"post_id": str, "post_text": str, **OPTIONAL_FIELD_TYPES}
+MEDIA_ITEM = T.StructType([
+    T.StructField("type", T.StringType(), False),
+    T.StructField("path", T.StringType(), False),
+])
+SPARK_TYPES = {str: T.StringType(), int: T.LongType(), list: T.ArrayType(MEDIA_ITEM, False)}
 PARSED_SCHEMA = T.StructType([
     T.StructField("status", T.StringType(), False),
     T.StructField("error_reason", T.StringType()),
     T.StructField("error_field", T.StringType()),
-    T.StructField("crawler", T.StructType([
-        T.StructField(name, T.LongType() if kind is int else T.StringType())
-        for name, kind in CRAWLER_FIELDS.items()
+    T.StructField("event", T.StructType([
+        T.StructField(name, SPARK_TYPES[kind]) for name, kind in EVENT_FIELD_TYPES.items()
     ])),
 ])
 
@@ -34,16 +36,12 @@ def _parse_value(value):
         return "invalid", record.reason, record.field, None
 
     fields = []
-    for name, kind in CRAWLER_FIELDS.items():
+    for name, kind in EVENT_FIELD_TYPES.items():
         field_value = record.data.get(name)
-        if field_value is not None:
-            if kind is int and not -(2**63) <= field_value < 2**63:
-                return "invalid", "integer_out_of_range", name, None
-            if kind is object:
-                try:
-                    field_value = json.dumps(field_value, separators=(",", ":"), allow_nan=False)
-                except (ValueError, RecursionError):
-                    return "invalid", "invalid_annotation_value", name, None
+        if kind is int and field_value is not None and field_value >= 2**63:
+            return "invalid", "integer_out_of_range", name, None
+        if kind is list:
+            field_value = [(item["type"], item["path"]) for item in field_value]
         fields.append(field_value)
     return "valid", None, None, tuple(fields)
 

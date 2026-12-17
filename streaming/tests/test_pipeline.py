@@ -17,7 +17,7 @@ class EnrichedPipelineTests(unittest.TestCase):
     def setUp(self):
         from kafka.admin import KafkaAdminClient, NewTopic
         from streaming.dictionary import seed_snapshot
-        from streaming.tests.test_parser import crawler_fixtures
+        from streaming.tests.test_parser import event_fixtures, to_event
 
         artifacts = os.environ.get("SE363_E2E_ARTIFACTS")
         self.root = Path(tempfile.mkdtemp(prefix="se363-enriched-", dir=artifacts) if artifacts else
@@ -30,9 +30,11 @@ class EnrichedPipelineTests(unittest.TestCase):
         self.version = seed_snapshot(Path("streaming/dictionaries/demo.json"))
         with closing(KafkaAdminClient(bootstrap_servers=self.bootstrap)) as admin:
             admin.create_topics([NewTopic(self.topic, 1, 1)])
-        feed, _, _ = crawler_fixtures()
+        feed, _, _ = event_fixtures()
+        self.to_event = to_event
+        # Post Events are written pre-adapted so the Producer forwards these exact bytes.
         self.records = [
-            {**feed, "post_id": "facebook:demo-match", "post_text": "ＫＯ bỏ qua: giảm cân cấp tốc.", "likes": 0},
+            {**feed, "post_id": "facebook:demo-match", "post_text": "ＫＯ bỏ qua: giảm cân cấp tốc.", "like_count": 0},
             {**feed, "post_id": "facebook:demo-no-match", "post_text": "Thông tin cửa hàng hôm nay."},
             {**feed, "post_id": None, "post_text": "Fixture lỗi ID"},
         ]
@@ -76,7 +78,7 @@ class EnrichedPipelineTests(unittest.TestCase):
         frame = spark.read.parquet(str(self.output))
         rows = list(frame.orderBy("offset").toLocalIterator())
         self.assertEqual([(r.offset, r.phrase_status) for r in rows], [(0, "success"), (1, "no_match"), (2, "skipped")])
-        self.assertEqual(rows[0].crawler.post_text, self.records[0]["post_text"])
+        self.assertEqual(rows[0].event.post_text, self.records[0]["post_text"])
         self.assertEqual(rows[0].normalized_text, "KHÔNG bỏ qua: giảm cân cấp tốc.")
         match = rows[0].phrase_matches[0]
         self.assertEqual((match.phrase_id, match.text, match.start, match.end),
@@ -116,10 +118,10 @@ class EnrichedPipelineTests(unittest.TestCase):
         from streaming.job import local_session
 
         rule = ("--candidate-rule", "streaming/dictionaries/demo-candidate-rule.json")
-        self.records[0].update(media_path="fixtures/media/demo.mp4", comments=0, shares=0)
-        self.records[1] = {"post_id": "facebook:demo-minimal", "post_text": "Thông tin cửa hàng hôm nay.",
-                           "media_path": None}
-        self.records.append({"post_id": "facebook:demo-empty", "post_text": ""})
+        video = [{"type": "video", "path": "fixtures/media/demo.mp4"}]
+        self.records[0].update(content_type="text_video", media_items=video, comment_count=0, share_count=0)
+        self.records[1] = self.to_event({"post_id": "facebook:demo-minimal", "post_text": "Thông tin cửa hàng hôm nay."})
+        self.records.append({**self.to_event({"post_id": "facebook:demo-empty", "post_text": "x"}), "post_text": ""})
         malformed = b'{"post_id": "facebook:demo-broken", "post_text":'
         payloads = [json.dumps(row, ensure_ascii=False).encode("utf-8") for row in self.records]
         self.source.write_bytes(b"\n".join([*payloads[:2], malformed, *payloads[2:]]) + b"\n")
@@ -147,23 +149,23 @@ class EnrichedPipelineTests(unittest.TestCase):
         df = spark.read.parquet(str(self.output))
         rows = list(df.orderBy("offset").toLocalIterator())
         self.assertEqual([r.offset for r in rows], list(range(11)))
-        routes = ["candidate", "not_candidate", "invalid", "not_candidate"]
+        routes = ["candidate", "not_candidate", "invalid", "invalid"]
         self.assertEqual([r.route for r in rows], [*routes, "invalid", "candidate", *routes, "candidate"])
-        self.assertEqual([r.crawler.post_id for r in rows if r.is_candidate],
+        self.assertEqual([r.event.post_id for r in rows if r.is_candidate],
                          ["facebook:demo-match", "facebook:demo-append"] * 2)
         self.assertEqual([bytes(r.raw_value) for r in rows], [*payloads, malformed, appended_payload, *payloads, appended_payload])
         self.assertEqual(rows[4].error_reason, "malformed_json")
-        self.assertEqual(rows[3].candidate_reason, "empty_text")
-        self.assertEqual(rows[0].crawler.media_path, "fixtures/media/demo.mp4")
-        self.assertEqual((rows[0].crawler.likes, rows[0].crawler.comments, rows[0].crawler.shares), (0, 0, 0))
-        self.assertIsNone(rows[1].crawler.platform)
-        self.assertIsNone(rows[1].crawler.media_path)
-        self.assertEqual(rows[0].crawler.post_text, self.records[0]["post_text"])
+        self.assertEqual((rows[3].error_reason, rows[3].error_field), ("invalid_field_value", "post_text"))
+        self.assertEqual([(m.type, m.path) for m in rows[0].event.media_items], [("video", "fixtures/media/demo.mp4")])
+        self.assertEqual((rows[0].event.like_count, rows[0].event.comment_count, rows[0].event.share_count), (0, 0, 0))
+        self.assertIsNone(rows[1].event.platform)
+        self.assertEqual(rows[1].event.media_items, [])
+        self.assertEqual(rows[0].event.post_text, self.records[0]["post_text"])
         self.assertEqual(rows[0].phrase_matches[0].text, "giảm cân cấp tốc")
         self.assertEqual(rows[0].ner_reason, "model_unconfigured")
         self.assertIsNone(rows[0].entities)
         self.assertTrue(all(r.topic == self.topic and r.partition == 0 for r in rows))
-        df.select("crawler.post_id", "crawler.post_text", "normalized_text", "phrase_matches", "ner_status",
+        df.select("event.post_id", "event.post_text", "normalized_text", "phrase_matches", "ner_status",
                   "entities", "is_candidate", "candidate_reason", "topic", "partition", "offset",
                   "route").orderBy("offset").show(truncate=False, vertical=True)
         print(f"SPARK04_LOCAL_E2E_PASS initial=5 restart=0 append=1 replay=5 total=11 candidate=4 output={self.output}", flush=True)
@@ -180,7 +182,8 @@ class EnrichedPipelineTests(unittest.TestCase):
         test_bucket(bucket)
         self.output = f"s3a://{bucket}/{self.topic}"
         rule = ("--candidate-rule", "streaming/dictionaries/demo-candidate-rule.json")
-        self.records[0].update(media_path="fixtures/media/demo.mp4", comments=0, shares=0)
+        video = [{"type": "video", "path": "fixtures/media/demo.mp4"}]
+        self.records[0].update(content_type="text_video", media_items=video, comment_count=0, share_count=0)
         payloads = [json.dumps(row, ensure_ascii=False).encode("utf-8") for row in self.records]
         self.source.write_bytes(b"\n".join(payloads) + b"\n")
         self.publish(3)
@@ -224,11 +227,11 @@ class EnrichedPipelineTests(unittest.TestCase):
         self.assertEqual([r.offset for r in rows], list(range(8)))
         self.assertEqual([r.route for r in rows], ["candidate", "not_candidate", "invalid", "candidate"] * 2)
         self.assertTrue(all(r.topic == self.topic and r.partition == 0 for r in rows))
-        self.assertEqual(rows[0].crawler.post_id, "facebook:demo-match")
+        self.assertEqual(rows[0].event.post_id, "facebook:demo-match")
         self.assertEqual(bytes(rows[0].key), b"facebook:demo-match")
-        self.assertEqual(rows[0].crawler.post_text, self.records[0]["post_text"])
-        self.assertEqual(rows[0].crawler.media_path, "fixtures/media/demo.mp4")
-        self.assertEqual((rows[0].crawler.likes, rows[0].crawler.comments, rows[0].crawler.shares), (0, 0, 0))
+        self.assertEqual(rows[0].event.post_text, self.records[0]["post_text"])
+        self.assertEqual(rows[0].event.media_items[0].path, "fixtures/media/demo.mp4")
+        self.assertEqual((rows[0].event.like_count, rows[0].event.comment_count, rows[0].event.share_count), (0, 0, 0))
         self.assertEqual(rows[0].normalized_text, "KHÔNG bỏ qua: giảm cân cấp tốc.")
         self.assertEqual(rows[0].phrase_matches[0].text, "giảm cân cấp tốc")
         self.assertEqual((rows[0].ner_status, rows[0].ner_reason), ("skipped", "model_unconfigured"))

@@ -35,6 +35,6 @@ def enrich_phrases(data, snapshot):
         return normalized, "success" if matches else "no_match", matches, snapshot.version, dotted
 
     apply = F.udf(process, ENRICHMENT, useArrow=False)
-    return data.withColumn("_phrases", apply("status", "crawler.post_text")).select(
+    return data.withColumn("_phrases", apply("status", "event.post_text")).select(
         *data.columns, "_phrases.*",
     )

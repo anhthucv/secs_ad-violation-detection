@@ -226,13 +226,14 @@ class SparkNerTests(unittest.TestCase):
         from streaming.enrichment import enrich_phrases
         from streaming.job import local_session, parse_messages, write_parquet
         from streaming.spark_ner import batch_results, enrich_ner
+        from streaming.tests.test_parser import to_event
 
         root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="se363-ner-stub-")))
         source = root / "source"
         source.mkdir()
         texts = ["ko ABC kẽm", "lỗi", "giảm cân cấp tốc", ""]
-        values = [json.dumps({"post_id": "fixture:1", "post_text": text}, ensure_ascii=False).encode()
-                  for text in texts] + [b'{"post_id":']
+        values = [json.dumps({**to_event({"post_id": "fixture:1", "post_text": "x"}), "post_text": text},
+                             ensure_ascii=False).encode() for text in texts] + [b'{"post_id":']
         records = [{"topic": "stub", "partition": 0, "offset": i, "key": "aw==",
                     "value": base64.b64encode(value).decode()} for i, value in enumerate(values)]
         (source / "batch.jsonl").write_text("".join(json.dumps(record) + "\n" for record in records))
@@ -257,7 +258,8 @@ class SparkNerTests(unittest.TestCase):
         self.assertEqual([bytes(row.raw_value) for row in rows], values)
         self.assertEqual([(row.topic, row.partition, row.offset, bytes(row.key)) for row in rows],
                          [("stub", 0, i, b"k") for i in range(5)])
-        self.assertEqual([row.crawler.post_text for row in rows[:4]], texts)
+        self.assertEqual([row.event.post_text for row in rows[:3]], texts[:3])
+        self.assertEqual((rows[3].error_reason, rows[3].event), ("invalid_field_value", None))
         self.assertEqual(rows[0].normalized_text, "không ABC kẽm")
         self.assertEqual(rows[2].phrase_matches[0].phrase_id, "demo-fast-weight-loss")
         self.assertEqual([row.dictionary_version for row in rows], [snapshot.version] * 5)
