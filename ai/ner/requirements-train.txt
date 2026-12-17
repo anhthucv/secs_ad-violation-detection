@@ -1,0 +1,12 @@
+# Dependencies for training PhoBERT-NER and exporting single-file ONNX on the GPU server.
+# Install PyTorch matching the server's CUDA driver first (https://pytorch.org/get-started/locally/),
+# then install this file:
+#   pip install -r ai/ner/requirements-train.txt
+numpy>=1.26,<3
+transformers>=4.46,<5
+seqeval>=1.2.2
+tokenizers>=0.21,<1
+onnx>=1.17,<2
+onnxscript>=0.2
+onnxruntime>=1.20,<2
+py-vncorenlp==0.1.4
