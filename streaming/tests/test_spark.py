@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from streaming.tests.test_parser import crawler_fixtures
+from streaming.tests.test_parser import event_fixtures, to_event
 
 
 HAS_PYSPARK = importlib.util.find_spec("pyspark") is not None
@@ -29,9 +29,9 @@ class SparkDataFrameTests(unittest.TestCase):
     def test_classifies_and_preserves_metadata(self):
         spark = local_session()
         self.addCleanup(spark.stop)
-        _, _, youtube = crawler_fixtures()
+        _, _, youtube = event_fixtures()
         valid = encode(youtube)
-        invalid = b'{"post_id": null, "post_text": "sample"}'
+        invalid = encode({**youtube, "post_id": None})
         timestamp = datetime(2026, 12, 4, tzinfo=timezone.utc)
         messages = spark.createDataFrame(
             [
@@ -39,9 +39,9 @@ class SparkDataFrameTests(unittest.TestCase):
                 ("fixture", 0, 8, timestamp, 0, None, invalid),
                 ("fixture", 0, 9, timestamp, 0, None, b"\xff"),
                 ("fixture", 0, 10, timestamp, 0, None, None),
-                ("fixture", 0, 11, timestamp, 0, b"youtube:a", encode({**youtube, "likes": 2**63})),
-                ("fixture", 0, 12, timestamp, 0, None, br'{"post_id":"x","post_text":"\ud800"}'),
-                ("fixture", 0, 13, timestamp, 0, None, b'{"post_id":"x","post_text":"x","label":1e999}'),
+                ("fixture", 0, 11, timestamp, 0, b"youtube:a", encode({**youtube, "like_count": 2**63})),
+                ("fixture", 0, 12, timestamp, 0, None, encode({**youtube, "post_text": "@"}).replace(b'"@"', br'"\ud800"')),
+                ("fixture", 0, 13, timestamp, 0, None, encode({**youtube, "label": None})),
             ],
             "topic string, partition int, offset long, timestamp timestamp, "
             "timestampType int, key binary, value binary",
@@ -53,9 +53,10 @@ class SparkDataFrameTests(unittest.TestCase):
         self.assertIsNotNone(good.timestamp)
         self.assertEqual(bytes(good.key), b"youtube:a")
         self.assertEqual(bytes(good.raw_value), valid)
-        self.assertEqual(good.crawler.post_text, youtube["post_text"])
-        self.assertEqual(good.crawler.post_date, "2025-01-02")
-        self.assertIsNone(good.crawler.media_path)
+        self.assertEqual(good.event.post_text, youtube["post_text"])
+        self.assertEqual((good.event.replay_run_id, good.event.content_type), ("run-test", "text"))
+        self.assertEqual(good.event.media_items, [])
+        self.assertIsNone(good.event.like_count)
 
         rejected = {row.offset: row for row in parsed.where("status = 'invalid'").toLocalIterator()}
         self.assertEqual(
@@ -64,13 +65,13 @@ class SparkDataFrameTests(unittest.TestCase):
                 8: ("invalid_field_type", "post_id"),
                 9: ("invalid_utf8", None),
                 10: ("null_kafka_value", None),
-                11: ("integer_out_of_range", "likes"),
+                11: ("integer_out_of_range", "like_count"),
                 12: ("invalid_unicode", "post_text"),
-                13: ("invalid_annotation_value", "label"),
+                13: ("forbidden_field", "label"),
             },
         )
         self.assertEqual(bytes(rejected[8].raw_value), invalid)
-        self.assertIsNone(rejected[8].crawler)
+        self.assertIsNone(rejected[8].event)
 
 
 @unittest.skipUnless(HAS_PYSPARK and KAFKA_INTEGRATION, "enable SE363_SPARK_KAFKA_INTEGRATION=1")
@@ -88,7 +89,7 @@ class KafkaRecoveryTests(unittest.TestCase):
         work = Path(tempfile.mkdtemp(prefix="se363-spark01-test-", dir=artifacts) if artifacts else
                     self.enterContext(tempfile.TemporaryDirectory(prefix="se363-spark01-test-")))
         source, output, checkpoint = work / "fixture.jsonl", work / "output", work / "checkpoint"
-        feed, ad, youtube = crawler_fixtures()
+        feed, ad, youtube = event_fixtures()
         first = [encode(feed), encode({**feed, "post_id": None}), encode(youtube)]
         source.write_bytes(b"\n".join(first) + b"\n")
         command = [
@@ -128,7 +129,7 @@ class KafkaRecoveryTests(unittest.TestCase):
                 self.assertEqual((row.topic, row.partition), (topic, 0))
                 self.assertIsNotNone(row.timestamp)
                 if post_id:
-                    self.assertEqual(row.crawler.post_id, post_id)
+                    self.assertEqual(row.event.post_id, post_id)
                 else:
                     self.assertEqual((row.error_reason, row.error_field), ("invalid_field_type", "post_id"))
             return rows
@@ -139,13 +140,13 @@ class KafkaRecoveryTests(unittest.TestCase):
         self.assertEqual(consume(), 0)
         read_output(first, statuses)
 
-        appended = encode({**ad, "search_keyword": "xương khớp"})
+        appended = encode({**ad, "publisher_name": "Pharma360"})
         with source.open("ab") as fixture:
             fixture.write(appended + b"\n")
         publish(1)
         self.assertEqual(consume(), 1)
         rows = read_output([*first, appended], [*statuses, "valid"])
-        self.assertEqual(rows[-1].crawler.search_keyword, "xương khớp")
+        self.assertEqual(rows[-1].event.publisher_name, "Pharma360")
 
         publish(4, "--replay")
         self.assertEqual(consume(), 4)
@@ -157,7 +158,7 @@ class KafkaRecoveryTests(unittest.TestCase):
             query.processAllAvailable()
             self.assertTrue(query.isActive)
             read_output([*first, appended] * 2, [*statuses, "valid"] * 2)
-            live = encode({"post_id": "facebook:live", "post_text": "", "likes": 0, "media_path": None})
+            live = encode({**to_event({"post_id": "facebook:live", "post_text": "x"}, 9), "like_count": 0})
             with source.open("ab") as fixture:
                 fixture.write(live + b"\n")
             publish(1)
@@ -173,9 +174,9 @@ class KafkaRecoveryTests(unittest.TestCase):
             self.assertEqual([bytes(row.raw_value) for row in rows], [*first, appended] * 2 + [live, malformed])
             good, bad = rows[-2:]
             self.assertEqual((good.status, good.key), ("valid", b"facebook:live"))
-            self.assertEqual((good.crawler.post_text, good.crawler.likes), ("", 0))
-            self.assertIsNone(good.crawler.media_path)
-            self.assertIsNone(good.crawler.platform)
+            self.assertEqual((good.event.post_text, good.event.like_count), ("x", 0))
+            self.assertEqual(good.event.media_items, [])
+            self.assertIsNone(good.event.platform)
             self.assertEqual((bad.status, bad.key, bad.error_reason), ("invalid", b"malformed", "malformed_json"))
             self.assertTrue(all((row.topic, row.partition) == (topic, 0) for row in (good, bad)))
         finally:
