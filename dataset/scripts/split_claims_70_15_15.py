@@ -1,0 +1,285 @@
+"""Split labeled pilot claims into leak-free 70/15/15 train/dev/test splits grouped by `post_id`.
+
+Ensures all claims (`C1..Cn`) of a given post stay in the exact same split while
+preserving platform (`facebook` vs `tiki`) and 6-label + binary label distributions.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import random
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+SPLIT_NAMES = ("train", "dev", "test")
+DEFAULT_RATIOS = (0.70, 0.15, 0.15)
+
+
+def _apportion_counts(total: int, ratios: tuple[float, float, float]) -> dict[str, int]:
+    norm = sum(ratios)
+    if norm <= 0:
+        raise ValueError("Ratios must sum to a positive number.")
+    weights = [r / norm for r in ratios]
+    exact = [total * w for w in weights]
+    floored = [int(x) for x in exact]
+    rem = total - sum(floored)
+    order = sorted(range(len(SPLIT_NAMES)), key=lambda i: (-(exact[i] - floored[i]), i))
+    for i in order[:rem]:
+        floored[i] += 1
+    return dict(zip(SPLIT_NAMES, floored))
+
+
+def _apportion_platform_quotas(
+    n_fb: int,
+    n_tiki: int,
+    split_totals: dict[str, int],
+    ratios: tuple[float, float, float],
+) -> dict[str, dict[str, int]]:
+    """Allocate `(facebook, tiki)` quotas per split matching overall and split totals."""
+    total = n_fb + n_tiki
+    if total == 0:
+        return {s: {"facebook": 0, "tiki": 0} for s in SPLIT_NAMES}
+    fb_share = n_fb / total
+    quotas: dict[str, dict[str, int]] = {}
+    fb_exact = [split_totals[s] * fb_share for s in SPLIT_NAMES]
+    fb_alloc = [min(n_fb, int(round(x))) for x in fb_exact]
+    # Adjust rounding drift so sum(fb_alloc) == n_fb and each <= split_totals[s]
+    while sum(fb_alloc) < n_fb:
+        cands = [i for i, s in enumerate(SPLIT_NAMES) if fb_alloc[i] < split_totals[s]]
+        if not cands:
+            break
+        best = max(cands, key=lambda i: fb_exact[i] - fb_alloc[i])
+        fb_alloc[best] += 1
+    while sum(fb_alloc) > n_fb:
+        cands = [i for i in range(len(SPLIT_NAMES)) if fb_alloc[i] > 0]
+        if not cands:
+            break
+        best = max(cands, key=lambda i: fb_alloc[i] - fb_exact[i])
+        fb_alloc[best] -= 1
+
+    for idx, s in enumerate(SPLIT_NAMES):
+        fb_q = fb_alloc[idx]
+        tk_q = split_totals[s] - fb_q
+        quotas[s] = {"facebook": fb_q, "tiki": tk_q}
+    return quotas
+
+
+def _binary_label(label: str) -> tuple[str, int]:
+    if label == "COMPLIANT":
+        return ("COMPLIANT", 0)
+    return ("FLAGGED_OR_NEI", 1)
+
+
+def _score_assignment(
+    split_posts: dict[str, list[dict[str, Any]]],
+    ratios: tuple[float, float, float],
+    total_claims: int,
+    label_totals: Counter[str],
+    label_post_counts: Counter[str],
+) -> float:
+    norm = sum(ratios)
+    w_by_split = {s: r / norm for s, r in zip(SPLIT_NAMES, ratios)}
+
+    score = 0.0
+    label_counts_by_split: dict[str, Counter[str]] = {}
+    for s in SPLIT_NAMES:
+        posts = split_posts[s]
+        c_total = sum(p["claim_count"] for p in posts)
+        target_c = total_claims * w_by_split[s]
+        score += ((c_total - target_c) / max(1.0, target_c)) ** 2 * 10.0
+
+        lc: Counter[str] = Counter()
+        for p in posts:
+            lc.update(p["label_counts"])
+        label_counts_by_split[s] = lc
+
+        for lbl, tot in label_totals.items():
+            target_l = tot * w_by_split[s]
+            score += ((lc[lbl] - target_l) / max(1.0, target_l)) ** 2
+            # Strongly prefer keeping every label represented in dev/test when >= 3 distinct posts have it
+            if s in ("dev", "test") and lc[lbl] == 0:
+                if label_post_counts[lbl] >= 3:
+                    score += 1000.0
+                elif label_post_counts[lbl] == 2:
+                    score += 50.0
+    return score
+
+
+def split_claims_dataset(
+    *,
+    input_csv: Path,
+    out_dir: Path,
+    ratios: tuple[float, float, float] = DEFAULT_RATIOS,
+    seed: int = 42,
+    trials: int = 1200,
+) -> dict[str, Any]:
+    """Split labeled claims into `train`, `dev`, `test` grouped strictly by `post_id`."""
+    if not input_csv.is_file():
+        raise FileNotFoundError(f"Input CSV not found: {input_csv}")
+    if len(ratios) != 3 or any(r <= 0 for r in ratios):
+        raise ValueError(f"Expected 3 positive ratios, got {ratios}")
+
+    with input_csv.open("r", encoding="utf-8-sig", newline="") as fin:
+        reader = csv.DictReader(fin)
+        base_fields = list(reader.fieldnames or [])
+        rows = list(reader)
+
+    if not rows:
+        raise ValueError(f"No rows found in {input_csv}")
+
+    posts_map: dict[str, dict[str, Any]] = {}
+    label_totals: Counter[str] = Counter()
+    label_post_sets: dict[str, set[str]] = defaultdict(set)
+
+    for row in rows:
+        pid = row["post_id"]
+        lbl = (row.get("label") or "").strip()
+        if not lbl:
+            raise ValueError(f"Missing label on post_id={pid}, claim_id={row.get('claim_id')}")
+        bin_lbl, bin_id = _binary_label(lbl)
+        enriched = dict(row)
+        enriched["binary_label"] = bin_lbl
+        enriched["binary_label_id"] = str(bin_id)
+
+        if pid not in posts_map:
+            plat = (row.get("platform") or "").strip().lower()
+            posts_map[pid] = {
+                "post_id": pid,
+                "sample_no": int(row["sample_no"]) if str(row.get("sample_no", "")).isdigit() else 0,
+                "platform_group": "tiki" if plat == "tiki" else "facebook",
+                "rows": [],
+                "label_counts": Counter(),
+                "claim_count": 0,
+            }
+        posts_map[pid]["rows"].append(enriched)
+        posts_map[pid]["label_counts"][lbl] += 1
+        posts_map[pid]["claim_count"] += 1
+        label_totals[lbl] += 1
+        label_post_sets[lbl].add(pid)
+
+    label_post_counts = Counter({lbl: len(pids) for lbl, pids in label_post_sets.items()})
+    fb_posts = sorted((p for p in posts_map.values() if p["platform_group"] == "facebook"), key=lambda x: x["post_id"])
+    tiki_posts = sorted((p for p in posts_map.values() if p["platform_group"] == "tiki"), key=lambda x: x["post_id"])
+
+    total_posts = len(posts_map)
+    total_claims = len(rows)
+    split_totals = _apportion_counts(total_posts, ratios)
+    quotas = _apportion_platform_quotas(len(fb_posts), len(tiki_posts), split_totals, ratios)
+
+    rng = random.Random(seed)
+    best_score = float("inf")
+    best_assignment: dict[str, list[dict[str, Any]]] | None = None
+
+    for _ in range(max(1, trials)):
+        fb_shuf = list(fb_posts)
+        tk_shuf = list(tiki_posts)
+        rng.shuffle(fb_shuf)
+        rng.shuffle(tk_shuf)
+
+        cand: dict[str, list[dict[str, Any]]] = {}
+        fb_idx = 0
+        tk_idx = 0
+        for s in SPLIT_NAMES:
+            q_fb = quotas[s]["facebook"]
+            q_tk = quotas[s]["tiki"]
+            cand[s] = fb_shuf[fb_idx : fb_idx + q_fb] + tk_shuf[tk_idx : tk_idx + q_tk]
+            fb_idx += q_fb
+            tk_idx += q_tk
+
+        sc = _score_assignment(cand, ratios, total_claims, label_totals, label_post_counts)
+        if sc < best_score:
+            best_score = sc
+            best_assignment = cand
+
+    assert best_assignment is not None
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_fields = list(base_fields)
+    for extra in ("binary_label", "binary_label_id"):
+        if extra not in out_fields:
+            out_fields.append(extra)
+
+    split_ids: dict[str, list[str]] = {}
+    summary_splits: dict[str, Any] = {}
+
+    for s in SPLIT_NAMES:
+        ordered_posts = sorted(best_assignment[s], key=lambda p: (p["sample_no"], p["post_id"]))
+        split_ids[s] = sorted(p["post_id"] for p in ordered_posts)
+        split_rows = [r for p in ordered_posts for r in p["rows"]]
+
+        csv_path = out_dir / f"{s}.csv"
+        with csv_path.open("w", encoding="utf-8-sig", newline="") as fcsv:
+            writer = csv.DictWriter(fcsv, fieldnames=out_fields)
+            writer.writeheader()
+            writer.writerows(split_rows)
+
+        jsonl_path = out_dir / f"{s}.jsonl"
+        with jsonl_path.open("w", encoding="utf-8") as fjl:
+            for r in split_rows:
+                rec = dict(r)
+                rec["sample_no"] = int(rec["sample_no"]) if str(rec.get("sample_no", "")).isdigit() else rec.get("sample_no")
+                rec["binary_label_id"] = int(rec["binary_label_id"])
+                fjl.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+        plat_post_counts = Counter(p["platform_group"] for p in ordered_posts)
+        plat_claim_counts = Counter("tiki" if (r.get("platform") or "").strip().lower() == "tiki" else "facebook" for r in split_rows)
+        lbl_counts = Counter(r["label"] for r in split_rows)
+        bin_counts = Counter(r["binary_label"] for r in split_rows)
+
+        summary_splits[s] = {
+            "posts": len(ordered_posts),
+            "post_ratio_pct": round(len(ordered_posts) / total_posts * 100, 2),
+            "claims": len(split_rows),
+            "claim_ratio_pct": round(len(split_rows) / total_claims * 100, 2),
+            "posts_by_platform": dict(sorted(plat_post_counts.items())),
+            "claims_by_platform": dict(sorted(plat_claim_counts.items())),
+            "labels_6class": dict(sorted(lbl_counts.items())),
+            "labels_binary": dict(sorted(bin_counts.items())),
+        }
+
+    ids_path = out_dir / "split_ids.json"
+    ids_path.write_text(json.dumps(split_ids, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    summary = {
+        "input_csv": str(input_csv),
+        "seed": seed,
+        "ratios": list(ratios),
+        "total_posts": total_posts,
+        "total_claims": total_claims,
+        "post_overlap_count": len(
+            (set(split_ids["train"]) & set(split_ids["dev"]))
+            | (set(split_ids["train"]) & set(split_ids["test"]))
+            | (set(split_ids["dev"]) & set(split_ids["test"]))
+        ),
+        "splits": summary_splits,
+    }
+    summary_path = out_dir / "split_summary.json"
+    summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Split labeled claims 70/15/15 grouped strictly by post_id.")
+    ap.add_argument("--input", type=Path, default=Path("data/pilot_100/pilot_100_claims_labeled.csv"))
+    ap.add_argument("--out-dir", type=Path, default=Path("data/pilot_100/splits_70_15_15"))
+    ap.add_argument("--ratios", type=float, nargs=3, default=list(DEFAULT_RATIOS), metavar=("TRAIN", "DEV", "TEST"))
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--trials", type=int, default=1200)
+    args = ap.parse_args(argv)
+
+    summary = split_claims_dataset(
+        input_csv=args.input,
+        out_dir=args.out_dir,
+        ratios=tuple(args.ratios),
+        seed=args.seed,
+        trials=args.trials,
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
