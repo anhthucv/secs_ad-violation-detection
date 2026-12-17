@@ -1,6 +1,13 @@
 """Unicode and whole-token teencode normalization."""
 
+import re
 import unicodedata
+
+# Dotted spellings ("V.I KH.U Ẩ.N", "t.r.ị") dodge keyword filters, so the phrase list cannot catch them.
+DOTTED = re.compile(r"(?<![\w.])[^\W\d_]{1,4}(?:\.[^\W\d_]{1,4})+(?![\w.])")
+LINK = re.compile(r"\S+@\S+|(?:https?://|www\.)\S+|\S+\.(?:com|vn|net|org|me|ly|gl)\b\S*", re.IGNORECASE)
+# Title, place and tech abbreviations ("TP.HCM", "ThS.BS", "Q.Gò", "A.I") are dotted but legitimate.
+ABBREVIATIONS = frozenset({"tp", "q", "p", "ths", "ts", "pgs", "gs", "bs", "dr", "ks", "ms", "mr", "tx", "cn", "st", "a"})
 
 
 def word_character(char: str) -> bool:
@@ -37,6 +44,15 @@ def normalize(text: str, replacements: dict[str, str]) -> str:
         previous = end
     parts.append(text[previous:])
     return unicodedata.normalize("NFKC", "".join(parts))
+
+
+def obfuscated(text: str) -> bool:
+    """Two or more dotted fragments; one alone is too often a typo or an unlisted abbreviation."""
+    fragments = [
+        fragment for fragment in DOTTED.findall(LINK.sub(" ", text))
+        if not (fragment.split(".")[0].casefold() in ABBREVIATIONS and fragment.split(".")[1][0].isupper())
+    ]
+    return len(fragments) >= 2
 
 
 def validate_replacements(entries: dict) -> dict[str, str]:

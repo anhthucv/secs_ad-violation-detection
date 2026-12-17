@@ -9,6 +9,8 @@ HAS_PYSPARK = importlib.util.find_spec("pyspark") is not None
 @unittest.skipUnless(HAS_PYSPARK, "install streaming/requirements.txt")
 class CandidateTests(unittest.TestCase):
     def test_routes_edge_cases_without_dropping_rows(self):
+        from pyspark.sql import functions as F
+
         from streaming.candidates import CandidateRule, load_rule, route_candidates
         from streaming.job import local_session
 
@@ -37,10 +39,13 @@ class CandidateTests(unittest.TestCase):
                 (15, "valid", "thiếu NER", "no_match", [], None, None),
                 (16, "valid", "phrase khác", "success", [("other-phrase",)], "no_match", []),
                 (17, "valid", "thiếu phrase", "no_match", hit, "no_match", []),
+                (18, "valid", "V.I KH.U Ẩ.N", "no_match", [], "skipped", None),
+                (19, "valid", "V.I KH.U Ẩ.N", "error", None, "skipped", None),
             ],
             "offset int, status string, normalized_text string, phrase_status string, "
             "phrase_matches array<struct<phrase_id:string>>, ner_status string, entities array<struct<type:string>>",
         )
+        frame = frame.withColumn("obfuscated", F.col("offset").isin(18, 19))
         rule = load_rule(Path("streaming/dictionaries/demo-candidate-rule.json"))
         data = route_candidates(frame, rule)
         self.assertEqual(
@@ -64,6 +69,8 @@ class CandidateTests(unittest.TestCase):
                 ("review", False, "input_status_unavailable"),
                 ("review", False, "ner_unavailable"),
                 ("not_candidate", False, "no_configured_phrase"),
+                ("review", False, "phrase_unavailable"),
+                ("candidate", True, "obfuscated_text"),
                 ("review", False, "phrase_unavailable"),
             ],
         )

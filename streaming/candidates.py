@@ -46,9 +46,10 @@ def route_candidates(data, rule):
         .when(~F.coalesce(ner_ready | ner_optional_skip, F.lit(False)), "ner_unavailable")
         .when(~F.coalesce(phrase_ready, F.lit(False)), "phrase_unavailable")
         .when((phrase_status == "success") & hits, "configured_phrase_match")
+        .when(F.coalesce(F.col("obfuscated"), F.lit(False)), "obfuscated_text")
         .otherwise("no_configured_phrase")
     )
-    selected = F.col("candidate_reason") == "configured_phrase_match"
+    selected = F.col("candidate_reason").isin("configured_phrase_match", "obfuscated_text")
     route = (F.when(F.col("candidate_reason") == "invalid_record", "invalid")
              .when(selected, "candidate")
              .when(F.col("candidate_reason").isin("input_status_unavailable", "normalization_unavailable",

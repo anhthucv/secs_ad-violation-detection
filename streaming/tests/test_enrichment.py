@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from streaming.normalization import normalize, validate_replacements
+from streaming.normalization import normalize, obfuscated, validate_replacements
 
 
 class NormalizationTests(unittest.TestCase):
@@ -28,6 +28,15 @@ class NormalizationTests(unittest.TestCase):
                       {"x": "ı", "i": "khác"}):
             with self.subTest(rules=rules), self.assertRaises(ValueError):
                 validate_replacements(rules)
+
+    def test_flags_dotted_evasion_but_not_abbreviations_or_links(self):
+        for text in ("Diệt V.I KH.U Ẩ.N tận gốc", "t.r.ị m.ụ.n", "C.a.m k.ế.t khỏi", "đau x.ương kh.ớp"):
+            with self.subTest(text=text):
+                self.assertTrue(obfuscated(text))
+        for text in ("ThS.BS An tại TP.HCM, Q.Gò Vấp", "tr.ị mụn", "xem fb.me/a.b và shop@a.vn", "v1.2.3 ok",
+                     "App A.I làm video A.I"):
+            with self.subTest(text=text):
+                self.assertFalse(obfuscated(text))
 
 
 class PhraseTests(unittest.TestCase):
