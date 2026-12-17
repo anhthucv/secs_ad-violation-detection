@@ -1,0 +1,794 @@
+{
+ "version": "dictionary-v1",
+ "teencode": {
+  "ko": "không",
+  "đc": "được",
+  "dc": "được",
+  "sp": "sản phẩm",
+  "tpcn": "thực phẩm chức năng",
+  "bs": "bác sĩ",
+  "ib": "nhắn tin",
+  "inb": "nhắn tin",
+  "lh": "liên hệ",
+  "ctv": "cộng tác viên",
+  "hsd": "hạn sử dụng",
+  "ae": "anh em",
+  "mn": "mọi người"
+ },
+ "phrases": [
+  {
+   "id": "risk.chua-khoi",
+   "text": "chữa khỏi",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.chua-khoi.nodiac",
+   "text": "chua khoi",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.khoi-han",
+   "text": "khỏi hẳn",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.khoi-han.nodiac",
+   "text": "khoi han",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.dut-diem",
+   "text": "dứt điểm",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.dut-diem.nodiac",
+   "text": "dut diem",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.dac-tri",
+   "text": "đặc trị",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.dac-tri.nodiac",
+   "text": "dac tri",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.khong-tac-dung-phu",
+   "text": "không tác dụng phụ",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.khong-tac-dung-phu.nodiac",
+   "text": "khong tac dung phu",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.cam-ket-hieu-qua",
+   "text": "cam kết hiệu quả",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.cam-ket-hieu-qua.nodiac",
+   "text": "cam ket hieu qua",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.cam-ket-hoan-tien",
+   "text": "cam kết hoàn tiền",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.cam-ket-hoan-tien.nodiac",
+   "text": "cam ket hoan tien",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.bac-si-khuyen-dung",
+   "text": "bác sĩ khuyên dùng",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.bac-si-khuyen-dung.nodiac",
+   "text": "bac si khuyen dung",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.bo-y-te-cap-phep",
+   "text": "Bộ Y tế cấp phép",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.bo-y-te-cap-phep.nodiac",
+   "text": "Bo Y te cap phep",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.chiet-xuat-100-thien-nhien",
+   "text": "chiết xuất 100% thiên nhiên",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.chiet-xuat-100-thien-nhien.nodiac",
+   "text": "chiet xuat 100% thien nhien",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.an-toan-tuyet-doi",
+   "text": "an toàn tuyệt đối",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.an-toan-tuyet-doi.nodiac",
+   "text": "an toan tuyet doi",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.hieu-qua-sau-7-ngay",
+   "text": "hiệu quả sau 7 ngày",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.hieu-qua-sau-7-ngay.nodiac",
+   "text": "hieu qua sau 7 ngay",
+   "group": "risk",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.chung-minh-lam-sang",
+   "text": "chứng minh lâm sàng",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.chung-minh-lam-sang.nodiac",
+   "text": "chung minh lam sang",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.chuan-y-khoa",
+   "text": "chuẩn y khoa",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.chuan-y-khoa.nodiac",
+   "text": "chuan y khoa",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.dat-chuan-fda",
+   "text": "đạt chuẩn FDA",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.dat-chuan-fda.nodiac",
+   "text": "dat chuan FDA",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.cong-nghe-nano",
+   "text": "công nghệ nano",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "science.cong-nghe-nano.nodiac",
+   "text": "cong nghe nano",
+   "group": "science",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.duoc-si-khuyen-dung",
+   "text": "dược sĩ khuyên dùng",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.duoc-si-khuyen-dung.nodiac",
+   "text": "duoc si khuyen dung",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.chuyen-gia-khuyen-dung",
+   "text": "chuyên gia khuyên dùng",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.chuyen-gia-khuyen-dung.nodiac",
+   "text": "chuyen gia khuyen dung",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.vien-da-lieu",
+   "text": "viện da liễu",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.vien-da-lieu.nodiac",
+   "text": "vien da lieu",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.vien-dinh-duong",
+   "text": "viện dinh dưỡng",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.vien-dinh-duong.nodiac",
+   "text": "vien dinh duong",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.luong-y",
+   "text": "lương y",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.luong-y.nodiac",
+   "text": "luong y",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.nghe-si-tin-dung",
+   "text": "nghệ sĩ tin dùng",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.nghe-si-tin-dung.nodiac",
+   "text": "nghe si tin dung",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.so-1-viet-nam",
+   "text": "số 1 Việt Nam",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.so-1-viet-nam.nodiac",
+   "text": "so 1 Viet Nam",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.hang-dau-viet-nam",
+   "text": "hàng đầu Việt Nam",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.hang-dau-viet-nam.nodiac",
+   "text": "hang dau Viet Nam",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.dat-chuan-gmp",
+   "text": "đạt chuẩn GMP",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.dat-chuan-gmp.nodiac",
+   "text": "dat chuan GMP",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.cuc-an-toan-thuc-pham",
+   "text": "cục an toàn thực phẩm",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.cuc-an-toan-thuc-pham.nodiac",
+   "text": "cuc an toan thuc pham",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.hang-noi-dia-nhat",
+   "text": "hàng nội địa Nhật",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "authority.hang-noi-dia-nhat.nodiac",
+   "text": "hang noi dia Nhat",
+   "group": "authority",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.tr-i-mun",
+   "text": "tr.ị mụn",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.tr-i-mun.nodiac",
+   "text": "tr.i mun",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.tr-i-nam",
+   "text": "tr.ị nám",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.tr-i-nam.nodiac",
+   "text": "tr.i nam",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.g-i-a-m-c-a-n",
+   "text": "g.i.ả.m c.â.n",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.g-i-a-m-c-a-n.nodiac",
+   "text": "g.i.a.m c.a.n",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.d-a-c-t-r-i",
+   "text": "đ.ặ.c t.r.ị",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.d-a-c-t-r-i.nodiac",
+   "text": "d.a.c t.r.i",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.danh-bay-nam",
+   "text": "đánh bay nám",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.danh-bay-nam.nodiac",
+   "text": "danh bay nam",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.xoa-so-mun",
+   "text": "xóa sổ mụn",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.xoa-so-mun.nodiac",
+   "text": "xoa so mun",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.het-sach",
+   "text": "hết sạch",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.het-sach.nodiac",
+   "text": "het sach",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.bao-khoi",
+   "text": "bao khỏi",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.bao-khoi.nodiac",
+   "text": "bao khoi",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.tam-biet-dau-khop",
+   "text": "tạm biệt đau khớp",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.tam-biet-dau-khop.nodiac",
+   "text": "tam biet dau khop",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.giam-kg",
+   "text": "giảm kg",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "evasion.giam-kg.nodiac",
+   "text": "giam kg",
+   "group": "evasion",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.khong-co-tac-dung-thay-the-thuoc",
+   "text": "không có tác dụng thay thế thuốc",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.khong-co-tac-dung-thay-the-thuoc.nodiac",
+   "text": "khong co tac dung thay the thuoc",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.giay-xac-nhan-noi-dung-quang-cao",
+   "text": "giấy xác nhận nội dung quảng cáo",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.giay-xac-nhan-noi-dung-quang-cao.nodiac",
+   "text": "giay xac nhan noi dung quang cao",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.xnqc",
+   "text": "XNQC",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.ho-tro-giam",
+   "text": "hỗ trợ giảm",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.ho-tro-giam.nodiac",
+   "text": "ho tro giam",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.ho-tro-cai-thien",
+   "text": "hỗ trợ cải thiện",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.ho-tro-cai-thien.nodiac",
+   "text": "ho tro cai thien",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.bo-sung-duong-chat",
+   "text": "bổ sung dưỡng chất",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "compliance.bo-sung-duong-chat.nodiac",
+   "text": "bo sung duong chat",
+   "group": "compliance",
+   "source": "ad_keywords"
+  },
+  {
+   "id": "risk.hieu-qua-tot-nhat",
+   "text": "hiệu quả tốt nhất",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.hieu-qua-tot-nhat.nodiac",
+   "text": "hieu qua tot nhat",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.chat-luong-tot-nhat",
+   "text": "chất lượng tốt nhất",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.chat-luong-tot-nhat.nodiac",
+   "text": "chat luong tot nhat",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.ket-qua-tot-nhat",
+   "text": "kết quả tốt nhất",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.ket-qua-tot-nhat.nodiac",
+   "text": "ket qua tot nhat",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.giai-phap-tot-nhat",
+   "text": "giải pháp tốt nhất",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.giai-phap-tot-nhat.nodiac",
+   "text": "giai phap tot nhat",
+   "group": "risk",
+   "source": "Luật QC Đ8 k11"
+  },
+  {
+   "id": "risk.co-tac-dung-nhu-thuoc",
+   "text": "có tác dụng như thuốc",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.co-tac-dung-nhu-thuoc.nodiac",
+   "text": "co tac dung nhu thuoc",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.tri-dut-diem",
+   "text": "trị dứt điểm",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.tri-dut-diem.nodiac",
+   "text": "tri dut diem",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.khoi-100",
+   "text": "khỏi 100%",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.khoi-100.nodiac",
+   "text": "khoi 100%",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.hieu-qua-100",
+   "text": "hiệu quả 100%",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.hieu-qua-100.nodiac",
+   "text": "hieu qua 100%",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.an-toan-100",
+   "text": "an toàn 100%",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.an-toan-100.nodiac",
+   "text": "an toan 100%",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.cam-ket-khoi",
+   "text": "cam kết khỏi",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.cam-ket-khoi.nodiac",
+   "text": "cam ket khoi",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.het-han",
+   "text": "hết hẳn",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.het-han.nodiac",
+   "text": "het han",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.vinh-vien",
+   "text": "vĩnh viễn",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.vinh-vien.nodiac",
+   "text": "vinh vien",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.than-duoc",
+   "text": "thần dược",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.than-duoc.nodiac",
+   "text": "than duoc",
+   "group": "risk",
+   "source": "luat-draft"
+  },
+  {
+   "id": "risk.hieu-qua-lam-sang",
+   "text": "hiệu quả lâm sàng",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.hieu-qua-lam-sang.nodiac",
+   "text": "hieu qua lam sang",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.danh-bay",
+   "text": "đánh bay",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.danh-bay.nodiac",
+   "text": "danh bay",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.het-nam",
+   "text": "hết nám",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.het-nam.nodiac",
+   "text": "het nam",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.sach-nam",
+   "text": "sạch nám",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.sach-nam.nodiac",
+   "text": "sach nam",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.khong-tai-phat",
+   "text": "không tái phát",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.khong-tai-phat.nodiac",
+   "text": "khong tai phat",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.hieu-qua-ro-ret",
+   "text": "hiệu quả rõ rệt",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.hieu-qua-ro-ret.nodiac",
+   "text": "hieu qua ro ret",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.tre-ra",
+   "text": "trẻ ra",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "risk.tre-ra.nodiac",
+   "text": "tre ra",
+   "group": "risk",
+   "source": "review"
+  },
+  {
+   "id": "compliance.khong-phai-la-thuoc",
+   "text": "không phải là thuốc",
+   "group": "compliance",
+   "source": "NĐ 15/2018 Đ27"
+  },
+  {
+   "id": "compliance.khong-phai-la-thuoc.nodiac",
+   "text": "khong phai la thuoc",
+   "group": "compliance",
+   "source": "NĐ 15/2018 Đ27"
+  },
+  {
+   "id": "compliance.khong-co-tac-dung-thay-the-thuoc-chua-benh",
+   "text": "không có tác dụng thay thế thuốc chữa bệnh",
+   "group": "compliance",
+   "source": "NĐ 15/2018 Đ27"
+  },
+  {
+   "id": "compliance.khong-co-tac-dung-thay-the-thuoc-chua-benh.nodiac",
+   "text": "khong co tac dung thay the thuoc chua benh",
+   "group": "compliance",
+   "source": "NĐ 15/2018 Đ27"
+  }
+ ]
+}
