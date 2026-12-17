@@ -64,7 +64,7 @@ Bao gồm [`producer/__main__.py`](../producer/__main__.py), [`producer/ingestio
 - **Mã thoát (Exit code):**
   - `0`: Thành công, không có bản ghi lỗi.
   - `1`: Lỗi hệ thống / I/O / kết nối hoặc gửi Kafka / lỗi cập nhật checkpoint.
-  - `2`: Hoàn tất không lỗi nghiêm trọng nhưng có bản ghi không hợp lệ bị bỏ qua (`skipped > 0`). Hai DAG `crawl_to_kafka` và `tiki_crawl_to_kafka` chạy producer với `--adapt` và chỉ ghi cảnh báo khi gặp mã này: bài không có chữ (khoảng 0,9% dữ liệu crawl thô) không thể thành Post Event, và checkpoint đã đi qua các dòng đó.
+  - `2`: Hoàn tất không lỗi nghiêm trọng nhưng có bản ghi không hợp lệ bị bỏ qua (`skipped > 0`). Hai DAG `crawl_to_kafka` và `tiki_crawl_to_kafka` chạy producer với `--adapt --media-uri-prefix s3://posts-media/` (ghi đè qua `AIRFLOW_MEDIA_URI_PREFIX`) và chỉ ghi cảnh báo khi gặp mã này: bài không có chữ (khoảng 0,9% dữ liệu crawl thô) không thể thành Post Event, và checkpoint đã đi qua các dòng đó.
 
 ---
 
