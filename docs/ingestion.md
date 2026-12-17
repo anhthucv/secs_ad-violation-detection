@@ -9,7 +9,7 @@ Tài liệu mô tả kiến trúc và cơ chế vận hành của phân hệ **I
 ```mermaid
 flowchart LR
     RAW["JSONL từ Crawler<br/>(posts.jsonl)"] --> PROD["Kafka Producer<br/>(producer/ingestion.py)"]
-    PROD -->|"--adapt (tùy chọn)"| ADP["Data Adapter (DATA-01)<br/>(adapter/post_event.py)"]
+    PROD -->|"--adapt (DAG luôn bật)"| ADP["Data Adapter (DATA-01)<br/>(adapter/post_event.py)"]
     ADP -->|"Post Event v0.2.0"| PROD
     PROD -->|"Idempotent + acks=all<br/>Topic: posts.raw"| KF["Apache Kafka"]
     PROD <-->|"Checkpoint & fcntl lock"| CP["*.kafka-checkpoint.json"]
@@ -64,7 +64,7 @@ Bao gồm [`producer/__main__.py`](../producer/__main__.py), [`producer/ingestio
 - **Mã thoát (Exit code):**
   - `0`: Thành công, không có bản ghi lỗi.
   - `1`: Lỗi hệ thống / I/O / kết nối hoặc gửi Kafka / lỗi cập nhật checkpoint.
-  - `2`: Hoàn tất không lỗi nghiêm trọng nhưng có bản ghi không hợp lệ bị bỏ qua (`skipped > 0`).
+  - `2`: Hoàn tất không lỗi nghiêm trọng nhưng có bản ghi không hợp lệ bị bỏ qua (`skipped > 0`). Hai DAG `crawl_to_kafka` và `tiki_crawl_to_kafka` chạy producer với `--adapt` và chỉ ghi cảnh báo khi gặp mã này: bài không có chữ (khoảng 0,9% dữ liệu crawl thô) không thể thành Post Event, và checkpoint đã đi qua các dòng đó.
 
 ---
 
@@ -75,10 +75,9 @@ Bao gồm [`streaming/job.py`](../streaming/job.py) và [`streaming/schema.py`](
 - **Đọc luồng:** Dùng `spark.readStream.format("kafka")` (`org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0`) đọc từ topic `posts.raw`. Hỗ trợ `SPARK_KAFKA_JARS` cho môi trường offline.
 - **Xử lý bản tin (`parse_messages`):**
   - Giữ lại toàn bộ Kafka metadata (`topic`, `partition`, `offset`, `timestamp`, `timestampType`, `key`) cùng `raw_value` gốc.
-  - Áp dụng UDF `_parse_value` gọi `parse_record` để phân loại mỗi bản ghi thành `status = "valid"` hoặc `"invalid"` kèm `error_reason` (như `null_kafka_value`, `invalid_utf8`, `malformed_json`, `missing_required_field`, `invalid_field_type`, `integer_out_of_range`) và `error_field`.
+  - Áp dụng UDF `_parse_value` gọi `parse_record` để kiểm tra mỗi bản tin theo **Post Event v0.2.0** và phân loại thành `status = "valid"` hoặc `"invalid"` kèm `error_reason` và `error_field`. Các lý do lỗi: `null_kafka_value`, `invalid_utf8`, `malformed_json`, `expected_json_object`, `forbidden_field` (khóa nhãn như `label`, `claim_text` lọt vào luồng), `missing_required_field`, `invalid_field_type`, `invalid_field_value` (chuỗi rỗng, số âm), `unsupported_schema_version`, `blank_post_id`, `invalid_media_item`, `content_type_mismatch`, `invalid_unicode`, `integer_out_of_range`.
+  - Bản tin hợp lệ được chiếu vào cột struct `event` gồm các trường của hợp đồng; `media_items` là `array<struct<type,path>>`. Khóa mở rộng ngoài hợp đồng được giữ trong `raw_value` nhưng không chiếu ra cột.
   - Ép `output` và `checkpoint` là hai thư mục tách biệt để bảo đảm khả năng khôi phục khi khởi động lại.
-
-> **Lưu ý tích hợp hiện tại:** `streaming/schema.py` hiện đang định nghĩa trường theo schema thô của crawler (`media_path`, `likes`, `comments`, `shares`, `label`, `search_keyword`...). Khi chuyển luồng chính thức sang chạy producer với cờ `--adapt` (Post Event v0.2.0), cần cập nhật `OPTIONAL_FIELD_TYPES` và `CRAWLER_FIELDS` trong `streaming/` để khớp với `media_items`, `like_count`, `event_id`, `replay_run_id`.
 
 ---
 
