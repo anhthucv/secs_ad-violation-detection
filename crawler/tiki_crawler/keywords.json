@@ -1,0 +1,13 @@
+{
+  "lam_dep": ["kem chống nắng", "serum trị nám", "kem dưỡng da"],
+  "mien_dich": ["vitamin C", "kẽm tăng đề kháng"],
+  "tieu_hoa": ["men vi sinh", "hỗ trợ tiêu hóa"],
+  "xuong_khop": ["glucosamine", "viên uống xương khớp"],
+  "than_kinh_giac_ngu": ["viên uống hỗ trợ giấc ngủ"],
+  "tim_mach_tieu_duong": ["omega 3", "hỗ trợ đường huyết"],
+  "gan": ["viên uống hỗ trợ gan"],
+  "giam_can": ["viên uống giảm cân"],
+  "tang_can_chieu_cao": ["canxi tăng chiều cao"],
+  "sinh_ly": ["thực phẩm bảo vệ sức khỏe sinh lý"],
+  "khac": ["máy đo huyết áp", "nhiệt kế điện tử"]
+}
