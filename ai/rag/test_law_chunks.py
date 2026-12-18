@@ -6,8 +6,8 @@ PAGE = """<html><body><div class="content1">
 <p>CHÍNH PHỦ</p><p>Chương I</p><p>QUY ĐỊNH CHUNG</p>
 <p><b>Điều 3. Danh mục</b></p><p>1. Mỹ phẩm.</p><p>2. Thực phẩm.</p>
 <p><b>Điều 8. Hành vi cấm [16]</b></p>
-<p>1. [3] (được bãi bỏ)</p>
-<p>2. [16] Quảng cáo có sử dụng từ ngữ “nhất”
+<p>1.[3] (được bãi bỏ)</p>
+<p>2.[16] Quảng cáo có sử dụng từ ngữ “nhất”
    mà không có tài liệu chứng minh.</p>
 <p>3. Chính phủ quy định chi tiết khoản này.</p>
 <p><b>Điều 9. Mức phạt</b></p>
@@ -20,7 +20,8 @@ PAGE = """<html><body><div class="content1">
 </body></html>""" % ("x" * 1300)
 
 DOC = {"doc_id": "doc", "kind": "luat", "effective_from": "2026-01-01", "so_hieu": "Luật X",
-       "articles": ("3", "8", "9"), "scope": {"9": "my_pham"}, "merge": ("3",)}
+       "articles": ("3", "8", "9"), "merge": ("3",), "skip": ("9:1:a",),
+       "scope": {"9": "my_pham", "9:1:b": "thuc_pham"}}
 
 
 class LawChunkTests(unittest.TestCase):
@@ -49,7 +50,8 @@ class LawChunkTests(unittest.TestCase):
         row = self.rows["doc:d9:k1:b"]
         self.assertEqual(row["text"], "Phạt tiền đối với một trong các hành vi sau đây:\nb) Dùng hình ảnh bác sỹ.")
         self.assertIn("bác sĩ", row["index_text"])
-        self.assertEqual((row["product_scope"], row["citation"]), ("my_pham", "Điều 9 khoản 1 điểm b"))
+        self.assertEqual((row["product_scope"], row["citation"]), ("thuc_pham", "Điều 9 khoản 1 điểm b"))
+        self.assertNotIn("doc:d9:k1:a", self.rows)
 
     def test_missing_article_fails(self):
         with self.assertRaisesRegex(ValueError, "không tìm thấy"):

@@ -15,18 +15,24 @@ import unicodedata
 from pathlib import Path
 
 # Chỉ lấy các điều dùng để kết luận một claim; các văn bản thủ tục, xử phạt y tế, nhãn hàng hóa để ngoài kho.
+# skip: khoản/điểm ngoài miền TPBVSK & mỹ phẩm hoặc không đánh giá được từ nội dung bài đăng (thủ tục hồ sơ,
+# nghĩa vụ nền tảng, quảng cáo ngoài trời). scope: khóa "điều", "điều:khoản" hoặc "điều:khoản:điểm".
 DOCS = (
     {"glob": "Văn bản hợp nhất 88*.html", "doc_id": "luat-qc", "kind": "luat", "effective_from": "2026-01-01",
      "so_hieu": "Luật Quảng cáo 16/2012/QH13 sửa đổi bởi Luật 75/2025/QH15 (VBHN 88/VBHN-VPQH)",
-     "articles": ("8", "15a", "19", "20", "23"), "scope": {}},
+     "articles": ("7", "8", "15a", "19", "20", "23"), "merge": ("7",),
+     "skip": ("8:2", "8:4", "8:5", "8:15", "8:16", "20:3", "20:5",
+              "20:4:a", "20:4:c", "20:4:đ", "20:4:e", "20:4:g", "20:4:h", "20:4:i"),
+     "scope": {"20:4:b": "my_pham", "20:4:d": "thuc_pham"}},
     {"glob": "Nghị định 342*.html", "doc_id": "nd-342-2025", "kind": "nghi_dinh", "effective_from": "2026-02-15",
-     "so_hieu": "Nghị định 342/2025/NĐ-CP", "articles": ("3", "4", "5", "17"),
+     "so_hieu": "Nghị định 342/2025/NĐ-CP", "articles": ("3", "4", "5"),
      "scope": {"4": "my_pham", "5": "thuc_pham"}, "merge": ("3",)},  # Điều 3 là danh mục, khoản chỉ vài chữ
     {"glob": "Nghị định 15_2018*.html", "doc_id": "nd-15-2018", "kind": "nghi_dinh", "effective_from": "2018-02-02",
-     "so_hieu": "Nghị định 15/2018/NĐ-CP", "articles": ("26", "27"), "scope": {"26": "thuc_pham", "27": "thuc_pham"}},
+     "so_hieu": "Nghị định 15/2018/NĐ-CP", "articles": ("26", "27"), "skip": ("27:4", "27:5"),
+     "scope": {"26": "thuc_pham", "27": "thuc_pham"}},
     {"glob": "Nghị định 87_2026*.html", "doc_id": "nd-87-2026", "kind": "xu_phat", "effective_from": "2026-05-15",
-     "so_hieu": "Nghị định 87/2026/NĐ-CP", "articles": ("6", "50", "51", "53", "56", "70", "71"),
-     "scope": {"70": "my_pham", "71": "thuc_pham"}},
+     "so_hieu": "Nghị định 87/2026/NĐ-CP", "articles": ("6", "50", "51", "53", "56", "68", "70", "71"),
+     "skip": ("50:1", "56:1"), "scope": {"50:6": "thuc_pham", "70": "my_pham", "71": "thuc_pham"}},
     {"glob": "Thông tư số 06_2011*.html", "doc_id": "tt-06-2011-byt", "kind": "thong_tu", "effective_from": "2011-04-01",
      "so_hieu": "Thông tư 06/2011/TT-BYT", "articles": ("2",), "scope": {"2": "my_pham"},
      "clauses": {"2": ("1",)}},  # chỉ định nghĩa "sản phẩm mỹ phẩm"
@@ -73,7 +79,8 @@ def parse(lines):
         if END.match(line):
             break
         marks = FOOTNOTE.findall(line)
-        clean = FOOTNOTE.sub("", line).strip()
+        # VBHN viết "3.[15] Quảng cáo...": thay chú thích bằng khoảng trắng để "3." vẫn khớp CLAUSE.
+        clean = re.sub(r"\s+", " ", FOOTNOTE.sub(" ", line)).strip()
         if match := ARTICLE.match(clean):
             current = {"dieu": match.group(1), "title": match.group(2), "lead": [], "clauses": [], "marks": marks}
             articles.append(current)
@@ -85,10 +92,13 @@ def parse(lines):
             current["clauses"][-1]["points"].append({"diem": match.group(1), "text": match.group(2), "marks": marks})
         elif current["clauses"] and current["clauses"][-1]["points"]:
             current["clauses"][-1]["points"][-1]["text"] += " " + clean
+            current["clauses"][-1]["points"][-1]["marks"] += marks
         elif current["clauses"]:
             current["clauses"][-1]["lead"].append(clean)
+            current["clauses"][-1]["marks"] += marks
         else:
             current["lead"].append(clean)
+            current["marks"] += marks
     for line in lines:  # chú thích sửa đổi của văn bản hợp nhất nằm sau phần xác thực
         if match := re.match(r"^\[(\d+)\]\s*(.*)$", line):
             notes[match.group(1)] = match.group(2)
@@ -118,7 +128,12 @@ def chunks(doc, articles, notes):
             else:
                 units += [(clause["khoan"], p["diem"], f"{lead}\n{p['diem']}) {p['text']}", clause["marks"] + p["marks"])
                           for p in clause["points"] if not REPEALED.match(p["text"])]
+        skip = set(doc.get("skip", ()))
         for khoan, diem, body, marks in units:
+            keys = (f"{dieu}:{khoan}:{diem}", f"{dieu}:{khoan}", dieu)
+            if keys[0] in skip or keys[1] in skip:
+                continue
+            scope = next((doc["scope"][k] for k in keys if k in doc["scope"]), "chung")
             amended = sorted({"75/2025/QH15" for m in marks + article["marks"] if "75/2025/QH15" in notes.get(m, "")})
             where = f"Điều {dieu}" + (f" khoản {khoan}" if khoan else "") + (f" điểm {diem}" if diem else "")
             header = f"{doc['so_hieu']}, {where}. {article['title']}"
@@ -126,7 +141,7 @@ def chunks(doc, articles, notes):
                 "chunk_id": ":".join([doc["doc_id"], f"d{dieu}"] + ([f"k{khoan}"] if khoan else []) + ([diem] if diem else [])),
                 "doc_id": doc["doc_id"], "so_hieu": doc["so_hieu"], "kind": doc["kind"],
                 "dieu": dieu, "dieu_title": article["title"], "khoan": khoan, "diem": diem,
-                "product_scope": doc["scope"].get(dieu, "chung"), "effective_from": doc["effective_from"],
+                "product_scope": scope, "effective_from": doc["effective_from"],
                 "amended_by": amended, "citation": where, "text": body,
                 "index_text": index_text(f"{header}\n{body}"),
             }
