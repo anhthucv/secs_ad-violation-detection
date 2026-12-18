@@ -1,0 +1,6 @@
+# Stage 5 Tier-A PhoBERT-base Classifier Training, Calibration & CPU ONNX Export (T19)
+torch>=2.3.0
+transformers>=4.46.0,<5.0.0
+py_vncorenlp>=0.1.4
+onnx>=1.16.0
+onnxruntime>=1.18.0
