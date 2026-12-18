@@ -1,0 +1,3 @@
+# T15 legal RAG index. Install PyTorch for the machine's CUDA first, then this file.
+transformers>=4.46
+qdrant-client>=1.12
