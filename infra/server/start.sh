@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Start MinIO and Qdrant on the shared server, which has no Docker. Both listen on 127.0.0.1
+# Start MinIO, Qdrant and Neo4j on the shared server, which has no Docker. All listen on 127.0.0.1
 # only; laptops reach them through SSH tunnels. Safe to rerun: running services are left alone.
 set -euo pipefail
 QDRANT_VERSION=v1.20.4  # same as infra/compose.storage.yaml
+NEO4J_VERSION=5.26.0    # same major/minor as infra/compose.storage.yaml
 
 cd "$(dirname "$0")/../.."
 set -a; . ./.env; set +a
@@ -27,11 +28,11 @@ start() {  # start NAME HEALTH_URL COMMAND...
         (cd "$dir/$name" || exit; nohup "$@" >>"$dir/log/$name.log" 2>&1 & echo $! >"$dir/run/$name.pid")
         echo "$name started (pid $(cat "$dir/run/$name.pid"), log $dir/log/$name.log)"
     fi
-    for _ in $(seq 30); do
+    for _ in $(seq 60); do  # Neo4j's JVM needs ~30s on a cold start
         curl -fsS -o /dev/null "$health" 2>/dev/null && { echo "$name healthy: $health"; return; }
         sleep 1
     done
-    echo "$name is not healthy after 30s, see $dir/log/$name.log" >&2
+    echo "$name is not healthy after 60s, see $dir/log/$name.log" >&2
     return 1
 }
 
@@ -46,3 +47,20 @@ QDRANT__STORAGE__STORAGE_PATH=$dir/qdrant/storage \
 QDRANT__STORAGE__SNAPSHOTS_PATH=$dir/qdrant/snapshots \
 QDRANT__TELEMETRY_DISABLED=true \
     start qdrant "http://127.0.0.1:${QDRANT_HOST_PORT:-6333}/readyz" "$dir/bin/qdrant"
+
+# T16 knowledge graph. Optional, like the compose profile: skipped until a real password is set.
+if [ -z "${NEO4J_PASSWORD:-}" ] || [ "$NEO4J_PASSWORD" = replace_me ]; then
+    echo "neo4j skipped: set NEO4J_PASSWORD (>= 8 characters) in .env"
+    exit 0
+fi
+command -v java >/dev/null || { echo "neo4j needs Java 17 or 21 on PATH: activate the conda env with OpenJDK" >&2; exit 1; }
+if [ ! -x "$dir/neo4j/bin/neo4j" ]; then
+    curl -fsSL "https://dist.neo4j.org/neo4j-community-$NEO4J_VERSION-unix.tar.gz" | tar -xz -C "$dir"
+    mv "$dir/neo4j-community-$NEO4J_VERSION" "$dir/neo4j"
+    # Ports are fixed at install time; edit $dir/neo4j/conf/neo4j.conf to change them later.
+    printf '%s\n' "server.default_listen_address=127.0.0.1" \
+        "server.bolt.listen_address=:${NEO4J_BOLT_HOST_PORT:-7687}" \
+        "server.http.listen_address=:${NEO4J_HTTP_HOST_PORT:-7474}" >>"$dir/neo4j/conf/neo4j.conf"
+    "$dir/neo4j/bin/neo4j-admin" dbms set-initial-password "$NEO4J_PASSWORD"
+fi
+start neo4j "http://127.0.0.1:${NEO4J_HTTP_HOST_PORT:-7474}/" "$dir/neo4j/bin/neo4j" console
