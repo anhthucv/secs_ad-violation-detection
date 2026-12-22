@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -18,6 +19,7 @@ LAW_PATH = Path(__file__).resolve().parents[1] / "data/law_chunks.jsonl"
 SCOPES = ("chung", "thuc_pham", "my_pham")
 RELATIONS = ("PROHIBITS", "REQUIRES", "PERMITS_IF")
 FIELDS = ("subject", "relation", "object", "condition", "exception", "quote")
+LEGAL_INPUT_FIELDS = ("text", "doc_id", "so_hieu", "kind", "citation", "dieu_title", "product_scope")
 MARKER = re.compile(r"(?<!\w)(\d+)\.(?=[^\W\d_]|\()")
 MERGED_LIST = ("nd-342-2025", "3")  # T15's intentionally consolidated catalogue
 
@@ -118,8 +120,12 @@ def validate_triple(triple, row):
         raise ValueError("invalid product scope or relation")
     if row["product_scope"] != "chung" and triple["subject"] != row["product_scope"]:
         raise ValueError("scope conflicts with T15 metadata")
-    if not all(nonblank(triple[key]) for key in ("object", "quote")) or triple["quote"] not in row["text"]:
-        raise ValueError("empty object or quote absent from source")
+    if not nonblank(triple["object"]):
+        raise ValueError("empty object")
+    if not nonblank(triple["quote"]):
+        raise ValueError("empty quote")
+    if triple["quote"] not in row["text"]:
+        raise ValueError("quote absent from source")
     for key in ("condition", "exception"):
         if triple[key] and (not nonblank(triple[key]) or triple[key] not in triple["quote"]):
             raise ValueError(f"{key} must be quoted within evidence")
@@ -129,28 +135,56 @@ def validate_triple(triple, row):
 
 
 def parse_completion(content, row):
-    payload = json.loads(content)
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"JSON parse: duplicate key {key!r}")
+            result[key] = value
+        return result
+
+    if not isinstance(content, str):
+        raise ValueError("JSON parse: expected text content")
+    try:
+        payload = json.loads(content, object_pairs_hook=unique_keys)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"JSON parse: {exc}") from exc
     if not isinstance(payload, dict) or set(payload) != {"triples"} or not isinstance(payload["triples"], list):
-        raise ValueError("expected an object containing triples[]")
+        raise ValueError("JSON schema: expected an object containing triples[]")
     unique = {}
-    for item in payload["triples"]:
-        triple = validate_triple(item, row)
+    for index, item in enumerate(payload["triples"]):
+        try:
+            triple = validate_triple(item, row)
+        except ValueError as exc:
+            raise ValueError(f"validate triples[{index}]: {exc}") from exc
         unique[digest(triple)] = triple
     return list(unique.values())
 
 
 def vllm_client(fields=FIELDS, enums=None, prompt_file="legal_prompt.txt",
-                input_fields=("text", "dieu_title", "product_scope"), schema_name="legal_triples"):
+                input_fields=LEGAL_INPUT_FIELDS, schema_name="legal_triples"):
+    legal = schema_name == "legal_triples"
     base, model = (os.environ.get(name, "").strip() for name in ("VLLM_BASE_URL", "VLLM_MODEL"))
     if not base or not model:
         raise ValueError("VLLM_BASE_URL and VLLM_MODEL are required")
     timeout = float(os.environ.get("VLLM_TIMEOUT", "60"))
+    fetch_options = {}
+    if legal:
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("VLLM_TIMEOUT must be positive and finite")
+        token_cap = int(os.environ.get("VLLM_LEGAL_MAX_TOKENS", "4096"))
+        if token_cap < 1:
+            raise ValueError("VLLM_LEGAL_MAX_TOKENS must be positive")
+        fetch_options = {"retry_incomplete": True, "include_error_detail": True}
     headers = {"Content-Type": "application/json"}
     if key := os.environ.get("VLLM_API_KEY"):
         headers["Authorization"] = f"Bearer {key}"
-    models = fetch_json(Request(base.rstrip("/") + "/models", headers=headers), min(10, timeout))
-    if model not in [item.get("id") for item in models.get("data", [])]:
+    models = fetch_json(Request(base.rstrip("/") + "/models", headers=headers), min(10, timeout), **fetch_options)
+    model_info = next((item for item in models.get("data", []) if item.get("id") == model), None)
+    if model_info is None:
         raise ValueError("configured model is absent from /models")
+    if legal:
+        context_limit = legal_context_limit(model_info)
     properties = {key: {"type": "string"} for key in fields}
     for key, values in (enums or {"subject": SCOPES, "relation": RELATIONS}).items():
         properties[key]["enum"] = list(values)
@@ -168,13 +202,68 @@ def vllm_client(fields=FIELDS, enums=None, prompt_file="legal_prompt.txt",
                                 }, ensure_ascii=False)}],
                    "response_format": {"type": "json_schema", "json_schema": {
                        "name": schema_name, "strict": True, "schema": schema}}}
-        reply = fetch_json(Request(base.rstrip("/") + "/chat/completions",
-                                   json.dumps(payload).encode(), headers), timeout)
+        def request_completion():
+            return fetch_json(Request(base.rstrip("/") + "/chat/completions",
+                                      json.dumps(payload).encode(), headers), timeout, **fetch_options)
+
+        if legal:
+            return legal_completion(payload, request_completion, token_cap, context_limit)
+        reply = request_completion()
         choice = reply["choices"][0]
         if choice.get("finish_reason") != "stop":
             raise ValueError("vLLM response incomplete")
         return choice["message"]["content"]
     return extract
+
+
+def legal_context_limit(model_info):
+    """Use only a context length reported by the server or configured by its operator."""
+    limits = []
+    advertised = model_info.get("max_model_len")
+    if type(advertised) is int and advertised > 1:
+        limits.append(advertised)
+    configured = os.environ.get("VLLM_MAX_MODEL_LEN", "").strip()
+    if configured:
+        value = int(configured)
+        if value < 2:
+            raise ValueError("VLLM_MAX_MODEL_LEN must leave room for prompt and output")
+        limits.append(value)
+    return min(limits) if limits else None
+
+
+def legal_completion(payload, request_completion, token_cap, context_limit=None):
+    if context_limit is not None:
+        token_cap = min(token_cap, context_limit - 1)
+    payload["max_tokens"] = min(payload["max_tokens"], token_cap)
+    while True:
+        try:
+            reply = request_completion()
+        except (ValueError, OSError, RuntimeError) as exc:
+            raise RuntimeError(f"vLLM completion request (max_tokens={payload['max_tokens']}): {exc}") from exc
+        try:
+            choice = reply["choices"][0]
+            reason = choice["finish_reason"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ValueError("vLLM response: missing choice or finish_reason") from exc
+        if reason == "length":
+            usage = reply.get("usage")
+            prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+            if context_limit is not None and type(prompt_tokens) is int and prompt_tokens > 0:
+                token_cap = min(token_cap, context_limit - prompt_tokens)
+            if payload["max_tokens"] < token_cap:
+                payload["max_tokens"] = min(payload["max_tokens"] * 2, token_cap)
+                continue
+            raise ValueError(f"vLLM response: finish_reason='length', max_tokens={payload['max_tokens']}, "
+                             f"context_limit={context_limit}, prompt_tokens={prompt_tokens}")
+        if reason != "stop":
+            raise ValueError(f"vLLM response: finish_reason={reason!r}, max_tokens={payload['max_tokens']}")
+        try:
+            content = choice["message"]["content"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError("vLLM response: missing message content") from exc
+        if not nonblank(content):
+            raise ValueError("vLLM response: empty or non-text message content")
+        return content
 
 
 @contextmanager
@@ -190,7 +279,8 @@ def workspace(path, mode):
         yield state, lambda: atomic_json(state_path, state)
 
 
-def extract_chunks(rows, issues, state, save, client, limit=None, removals=(), parse=parse_completion):
+def extract_chunks(rows, issues, state, save, client, limit=None, removals=(), parse=parse_completion,
+                   *, record_errors=False):
     current = state["chunks"]
     if any(identifier not in current or identifier in rows for identifier in removals):
         raise ValueError("each removal must be tracked and absent from the supplied snapshot")
@@ -221,16 +311,45 @@ def extract_chunks(rows, issues, state, save, client, limit=None, removals=(), p
         if limit is not None and attempted >= limit:
             continue
         attempted += 1
+        content = None
         try:
-            triples = parse(client(entry["source"]), entry["source"])
+            content = client(entry["source"])
+            triples = parse(content, entry["source"])
         except (ValueError, OSError, IndexError, KeyError, TypeError, RuntimeError) as exc:
             counts["errors"][identifier] = str(exc)
+            if record_errors:
+                error = {"message": str(exc), "type": type(exc).__name__, "at": timestamp()}
+                if isinstance(content, str):
+                    error["response_content"] = content
+                entry["last_extraction_error"] = error
+                save()
             continue
         entry["proposals"] = {digest([entry["revision"], triple]): {"original": triple, "history": []}
                               for triple in triples}
+        if record_errors:
+            entry.pop("last_extraction_error", None)
         counts["extracted"] += 1
         save()
     return counts
+
+
+def legal_outcomes(rows, issues, state, errors):
+    outcomes = {}
+    for identifier in rows:
+        entry = state["chunks"][identifier]
+        proposals = entry["proposals"]
+        if identifier in issues:
+            outcomes[identifier] = {"status": "QUARANTINED", "reasons": issues[identifier]}
+        elif identifier in errors:
+            error = entry["last_extraction_error"]
+            outcomes[identifier] = {"status": "ERROR", **{key: error[key] for key in ("message", "type", "at")},
+                                    "response_saved": "response_content" in error}
+        elif proposals is None:
+            outcomes[identifier] = {"status": "NOT_ATTEMPTED"}
+        else:
+            outcomes[identifier] = {"status": "PROPOSALS" if proposals else "NO_PROPOSALS",
+                                    "proposal_count": len(proposals)}
+    return outcomes
 
 
 def current_entries(rows, state, issues=None):
@@ -299,6 +418,8 @@ def apply_reviews(path, entries, fields=FIELDS, validate=validate_triple):
             chunk, proposal = proposals[identifier]
             if any(row[key] != chunk[key] for key in ("doc_id", "chunk_id", "citation")):
                 raise ValueError("review source metadata has been edited")
+            if fields == FIELDS and spreadsheet_value(row["source_text"]) != chunk["text"]:
+                raise ValueError("review source_text has been edited")
             status = row["status"].strip().upper()
             if status == "PENDING":
                 continue

@@ -4,9 +4,10 @@ import json
 import os
 import tempfile
 import unittest
+from http.client import IncompleteRead
 from pathlib import Path
-from unittest.mock import patch
-from urllib.error import HTTPError
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError, URLError
 from uuid import uuid4
 
 from . import __main__ as cli
@@ -75,7 +76,9 @@ class LegalTests(unittest.TestCase):
         self.assertEqual(law.parse_completion(json.dumps({"triples": [original, original]}), self.row), [original])
 
     def test_vllm_request(self):
-        with patch.dict(os.environ, {"VLLM_BASE_URL": "http://fixture.invalid/v1", "VLLM_MODEL": "fixture"}):
+        with patch.dict(os.environ, {"VLLM_BASE_URL": "http://fixture.invalid/v1", "VLLM_MODEL": "fixture",
+                                     "VLLM_LEGAL_MAX_TOKENS": "4096", "VLLM_TIMEOUT": "1",
+                                     "VLLM_MAX_MODEL_LEN": ""}):
             response = {"choices": [{"finish_reason": "stop",
                                     "message": {"content": cli.mock_extract(self.row)}}]}
             with patch.object(law, "fetch_json", side_effect=[{"data": [{"id": "fixture"}]}, response]) as fetch:
@@ -84,6 +87,211 @@ class LegalTests(unittest.TestCase):
                 self.assertTrue(request.full_url.endswith("/v1/chat/completions"))
                 payload = json.loads(request.data)
                 self.assertEqual(payload["response_format"]["type"], "json_schema")
+                self.assertEqual(json.loads(payload["messages"][1]["content"]),
+                                 {key: self.row[key] for key in law.LEGAL_INPUT_FIELDS})
+
+    def test_duplicate_json_keys_cannot_hide_invalid_proposals(self):
+        for content in ('{"triples":null,"triples":[]}',
+                        '{"triples":[{"quote":"first","quote":"second"}]}'):
+            with self.subTest(content=content), self.assertRaisesRegex(ValueError, "duplicate key"):
+                law.parse_completion(content, self.row)
+        with self.assertRaisesRegex(ValueError, r"validate triples\[1\]"):
+            valid = json.loads(cli.mock_extract(self.row))["triples"][0]
+            law.parse_completion(json.dumps({"triples": [valid, {**valid, "quote": "invalid"}]}), self.row)
+
+    def test_vllm_length_retry_and_cap(self):
+        row = law.read_chunks(law.LAW_PATH)["luat-qc:d23:k2"]
+        models = {"data": [{"id": "fixture"}]}
+        truncated = {"choices": [{"finish_reason": "length", "message": {"content": '{"triples":['}}]}
+        complete = {"choices": [{"finish_reason": "stop", "message": {"content": '{"triples":[]}'}}]}
+        with patch.dict(os.environ, {"VLLM_BASE_URL": "http://fixture.invalid/v1", "VLLM_MODEL": "fixture",
+                                     "VLLM_LEGAL_MAX_TOKENS": "4096", "VLLM_TIMEOUT": "1",
+                                     "VLLM_MAX_MODEL_LEN": ""}):
+            with patch.object(law, "fetch_json", side_effect=[models, truncated, complete]) as fetch:
+                self.assertEqual(law.parse_completion(law.vllm_client()(row), row), [])
+                requests = [json.loads(call.args[0].data) for call in fetch.call_args_list[1:]]
+                self.assertEqual([request["max_tokens"] for request in requests], [1024, 2048])
+                self.assertEqual(requests[0]["messages"], requests[1]["messages"])
+            with patch.object(law, "fetch_json", side_effect=[models, truncated, truncated, truncated]) as fetch:
+                with self.assertRaisesRegex(ValueError, "finish_reason='length', max_tokens=4096"):
+                    law.vllm_client()(row)
+                self.assertEqual(fetch.call_count, 4)
+            for response, diagnostic in (({"choices": []}, "missing choice"),
+                                         ({"choices": [{"finish_reason": "content_filter"}]}, "content_filter"),
+                                         ({"choices": [{"finish_reason": "stop", "message": {"content": None}}]},
+                                          "empty or non-text")):
+                with self.subTest(response=response), patch.object(law, "fetch_json", side_effect=[models, response]):
+                    with self.assertRaisesRegex(ValueError, diagnostic):
+                        law.vllm_client()(row)
+
+    def test_vllm_length_retry_respects_context_budget(self):
+        row = law.read_chunks(law.LAW_PATH)["luat-qc:d23:k2"]
+        truncated = {"choices": [{"finish_reason": "length", "message": {"content": '{"triples":['}}],
+                     "usage": {"prompt_tokens": 2500}}
+        complete = {"choices": [{"finish_reason": "stop", "message": {"content": '{"triples":[]}'}}]}
+        # Stage 3's server script defaults to a total context of 4096 tokens.
+        for model_info, configured_limit in (({"id": "fixture", "max_model_len": 4096}, "8192"),
+                                             ({"id": "fixture"}, "4096")):
+            with self.subTest(model_info=model_info), patch.dict(os.environ, {
+                "VLLM_BASE_URL": "http://fixture.invalid/v1", "VLLM_MODEL": "fixture", "VLLM_TIMEOUT": "1",
+                "VLLM_LEGAL_MAX_TOKENS": "4096", "VLLM_MAX_MODEL_LEN": configured_limit,
+            }):
+                models = {"data": [model_info]}
+                with patch.object(law, "fetch_json", side_effect=[models, truncated, complete]) as fetch:
+                    self.assertEqual(law.vllm_client()(row), '{"triples":[]}')
+                    requests = [json.loads(call.args[0].data) for call in fetch.call_args_list[1:]]
+                    self.assertEqual([request["max_tokens"] for request in requests], [1024, 1596])
+                with patch.object(law, "fetch_json", side_effect=[models, truncated, truncated]) as fetch:
+                    with self.assertRaisesRegex(ValueError, "context_limit=4096, prompt_tokens=2500"):
+                        law.vllm_client()(row)
+                    self.assertEqual(fetch.call_count, 3)
+
+    def test_vllm_truncated_http_body_and_error_detail(self):
+        models = b'{"data":[{"id":"fixture"}]}'
+        complete = b'{"choices":[{"finish_reason":"stop","message":{"content":"{\\"triples\\":[]}"}}]}'
+        with patch.dict(os.environ, {"VLLM_BASE_URL": "http://fixture.invalid/v1", "VLLM_MODEL": "fixture",
+                                     "VLLM_LEGAL_MAX_TOKENS": "1024", "VLLM_TIMEOUT": "1",
+                                     "VLLM_MAX_MODEL_LEN": ""}):
+            with patch.object(http, "urlopen", side_effect=[io.BytesIO(models), IncompleteRead(b"{", 5),
+                                                           io.BytesIO(complete)]) as fetch:
+                with patch.object(http.time, "sleep") as wait:
+                    self.assertEqual(law.vllm_client()(self.row), '{"triples":[]}')
+                    self.assertEqual(fetch.call_count, 3)
+                    wait.assert_called_once_with(1)
+            with patch.object(http, "urlopen", side_effect=[io.BytesIO(models), *[IncompleteRead(b"{", 5)] * 3]):
+                with patch.object(http.time, "sleep"), self.assertRaisesRegex(RuntimeError, "body truncated"):
+                    law.vllm_client()(self.row)
+            with patch.object(http, "urlopen", side_effect=[io.BytesIO(models), TimeoutError(),
+                                                           io.BytesIO(complete)]) as fetch:
+                with patch.object(http.time, "sleep") as wait:
+                    self.assertEqual(law.vllm_client()(self.row), '{"triples":[]}')
+                    self.assertEqual([call.kwargs["timeout"] for call in fetch.call_args_list], [1, 1, 1])
+                    wait.assert_called_once_with(1)
+            for failure, diagnostic in ((TimeoutError("read timed out"), "TimeoutError: read timed out"),
+                                        (URLError(ConnectionRefusedError("refused")), "ConnectionRefusedError: refused")):
+                with self.subTest(failure=failure), patch.object(
+                    http, "urlopen", side_effect=[io.BytesIO(models), failure, failure, failure]
+                ) as fetch, patch.object(http.time, "sleep"):
+                    with self.assertRaisesRegex(RuntimeError, diagnostic):
+                        law.vllm_client()(self.row)
+                    self.assertEqual(fetch.call_count, 4)
+            error = HTTPError("http://fixture.invalid", 400, "bad request", {},
+                              io.BytesIO(b'{"error":{"message":"maximum context length exceeded"}}'))
+            with patch.object(http, "urlopen", side_effect=[io.BytesIO(models), error]) as fetch:
+                with self.assertRaisesRegex(RuntimeError, "HTTP 400: maximum context length exceeded"):
+                    law.vllm_client()(self.row)
+                self.assertEqual(fetch.call_count, 2)
+
+    def test_real_source_conditions_and_exceptions_are_verbatim(self):
+        row = law.read_chunks(law.LAW_PATH)["nd-342-2025:d4:k3"]
+        quote = row["text"].split(". ", 1)[1]
+        triple = {"subject": "my_pham", "relation": "REQUIRES",
+                  "object": "thể hiện cảnh báo bằng chữ và bảo đảm cung cấp thông tin đầy đủ",
+                  "condition": "Quảng cáo trên báo hình có thời lượng dưới 30 giây",
+                  "exception": "không phải đọc cảnh báo", "quote": quote}
+        self.assertEqual(law.parse_completion(json.dumps({"triples": [triple]}), row), [triple])
+        for field, value in (("quote", quote.replace("30 giây", "30s")),
+                             ("condition", "dưới ba mươi giây"), ("exception", "được miễn cảnh báo")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                law.validate_triple({**triple, field: value}, row)
+        with self.assertRaisesRegex(ValueError, "requires a condition"):
+            law.validate_triple({**triple, "relation": "PERMITS_IF", "condition": ""}, row)
+        with self.assertRaisesRegex(ValueError, "scope conflicts"):
+            law.validate_triple({**triple, "subject": "thuc_pham"}, row)
+
+        # The source contains both newlines and literal quotation marks from T15.
+        row = law.read_chunks(law.LAW_PATH)["nd-15-2018:d27:k3"]
+        triple = {"subject": "thuc_pham", "relation": "REQUIRES",
+                  "object": "phải thể hiện khuyến cáo trong quảng cáo",
+                  "condition": "Việc quảng cáo trên báo hình, báo nói với thời lượng ngắn dưới 15 giây",
+                  "exception": 'không phải đọc "Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh"',
+                  "quote": row["text"]}
+        rows = {row["chunk_id"]: row}
+        result = self.sync(rows, client=lambda _: json.dumps({"triples": [triple]}))
+        self.assertFalse(result["errors"])
+        law.export_reviews(self.export, law.current_entries(rows, self.state))
+        with self.export.open(newline="", encoding="utf-8-sig") as source:
+            record = next(csv.DictReader(source))
+        self.assertEqual(record["citation"], row["citation"])
+        self.assertEqual(record["source_text"], row["text"])
+        self.assertEqual({key: record[key] for key in law.FIELDS}, triple)
+        self.assertEqual(record["status"], "PENDING")
+        self.assertEqual(law.apply_reviews(self.export, law.current_entries(rows, self.state)), 0)
+
+    def test_review_source_text_is_immutable(self):
+        self.sync()
+        law.export_reviews(self.export, self.entries())
+        self.edit_csv(source_text="modified", status="APPROVED", reviewer="tester")
+        with self.assertRaisesRegex(ValueError, "source_text has been edited"):
+            law.apply_reviews(self.export, self.entries())
+        self.assertEqual(neo4j_loader.plan(self.rows, self.state)[2]["approved"], 0)
+
+    def test_selective_cli_retry_preserves_reviewed_and_empty_chunks(self):
+        reviewed_id = "luat-qc:d8:k3"
+        retry_id = "nd-15-2018:d27:k6"
+        empty_id = "nd-342-2025:d3"
+        rows = law.read_chunks(law.LAW_PATH)
+        workspace = self.path / "real"
+        state_path = workspace / "state.json"
+        output = self.path / "legal.csv"
+        command = ["--workdir", str(workspace)]
+
+        def run(args, code=0):
+            with patch("sys.stdout", new=io.StringIO()) as stdout, patch("sys.stderr", new=io.StringIO()):
+                self.assertEqual(cli.main(command + args), code)
+                return json.loads(stdout.getvalue()) if stdout.getvalue() else None
+
+        def response(identifier, relation, obj):
+            row = rows[identifier]
+            return json.dumps({"triples": [{"subject": row["product_scope"], "relation": relation,
+                                         "object": obj, "condition": "", "exception": "", "quote": row["text"]}]})
+
+        first = response(reviewed_id, "PROHIBITS", rows[reviewed_id]["text"])
+        with patch.object(cli, "lazy_vllm", return_value=Mock(return_value=first)):
+            run(["extract", "--chunk-id", reviewed_id])
+        run(["review-export", str(output)])
+        with output.open(newline="", encoding="utf-8-sig") as source:
+            records = list(csv.DictReader(source))
+        records[0].update(status="APPROVED", reviewer="tester")
+        with output.open("w", newline="", encoding="utf-8-sig") as target:
+            writer = csv.DictWriter(target, law.REVIEW_COLUMNS)
+            writer.writeheader()
+            writer.writerows(records)
+        run(["review-apply", str(output)])
+        reviewed = json.loads(state_path.read_text())["chunks"][reviewed_id]
+
+        # Simulate a malformed completion on a targeted chunk and a valid empty response on another.
+        selection = ["extract", "--chunk-id", retry_id, "--chunk-id", empty_id, "--chunk-id", retry_id]
+        failed_client = Mock(side_effect=['{"triples":', '{"triples":[]}'])
+        with patch.object(cli, "lazy_vllm", return_value=failed_client):
+            failed = run(selection, code=1)
+        state = json.loads(state_path.read_text())
+        self.assertEqual(set(state["chunks"]), {reviewed_id, retry_id, empty_id})
+        self.assertEqual(state["chunks"][reviewed_id], reviewed)
+        self.assertIsNone(state["chunks"][retry_id]["proposals"])
+        self.assertIn("JSON parse", state["chunks"][retry_id]["last_extraction_error"]["message"])
+        self.assertEqual(state["chunks"][retry_id]["last_extraction_error"]["response_content"], '{"triples":')
+        self.assertEqual(failed["outcomes"][retry_id]["status"], "ERROR")
+        self.assertTrue(failed["outcomes"][retry_id]["response_saved"])
+        self.assertEqual(failed["outcomes"][empty_id]["status"], "NO_PROPOSALS")
+        original_revision = state["chunks"][retry_id]["revision"]
+
+        fixed = response(retry_id, "REQUIRES", "quảng cáo phù hợp với nội dung đã được xác nhận")
+        client = Mock(return_value=fixed)
+        with patch.object(cli, "lazy_vllm", return_value=client):
+            result = run(selection)
+            run(selection)
+            run(["extract", "--chunk-id", "unknown"], code=1)
+            client.assert_called_once_with(rows[retry_id])
+        state = json.loads(state_path.read_text())
+        self.assertEqual(state["chunks"][reviewed_id], reviewed)
+        self.assertEqual(state["chunks"][retry_id]["revision"], original_revision)
+        self.assertNotIn("last_extraction_error", state["chunks"][retry_id])
+        self.assertEqual(result["selected"], 2)
+        self.assertEqual(result["outcomes"][retry_id], {"status": "PROPOSALS", "proposal_count": 1})
+        self.assertEqual(result["outcomes"][empty_id]["status"], "NO_PROPOSALS")
+        self.assertEqual(len(state["chunks"][retry_id]["proposals"]), 1)
+        self.assertEqual(neo4j_loader.plan(rows, state)[2]["approved"], 1)
 
     def test_review_edit_reject_and_import_gate(self):
         self.sync()

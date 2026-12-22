@@ -18,6 +18,8 @@ def main(argv=None):
     commands.add_parser("audit")
     extract = commands.add_parser("extract")
     extract.add_argument("--limit", type=int)
+    extract.add_argument("--chunk-id", action="append", default=[], metavar="CHUNK_ID",
+                         help="extract only selected chunk IDs; repeat for multiple IDs")
     extract.add_argument("--remove", action="append", default=[], metavar="CHUNK_ID")
     commands.add_parser("review-export").add_argument("csv", type=Path)
     commands.add_parser("review-apply").add_argument("csv", type=Path)
@@ -47,6 +49,8 @@ def main(argv=None):
     if args.command in ("extract", "study-extract") and args.limit is not None:
         if args.limit < 0 or getattr(args, "remove", []):
             parser.error("--limit must be nonnegative and cannot be combined with --remove")
+    if args.command == "extract" and args.chunk_id and args.remove:
+        parser.error("--chunk-id cannot be combined with --remove")
 
     try:
         result = run(args)
@@ -92,9 +96,20 @@ def run(args):
             if args.command == "audit":
                 save()
                 return report
-            report = law.extract_chunks(rows, issues, state, save,
+            if args.chunk_id:
+                unknown = set(args.chunk_id) - rows.keys()
+                if unknown:
+                    raise ValueError(f"unknown chunk IDs: {', '.join(sorted(unknown))}")
+                selected = {identifier: rows[identifier] for identifier in dict.fromkeys(args.chunk_id)}
+            else:
+                selected = rows
+            selected_issues = {identifier: issues[identifier] for identifier in selected if identifier in issues}
+            report = law.extract_chunks(selected, selected_issues, state, save,
                                          mock_extract if args.mock else lazy_vllm(),
-                                         args.limit, set(args.remove))
+                                         args.limit, set(args.remove), record_errors=True)
+            report["selected"] = len(selected)
+            report["outcomes"] = law.legal_outcomes(selected, selected_issues, state, report["errors"])
+            law.atomic_json(args.workdir / "law-extraction.json", report)
             return report
         if args.command == "review-export":
             law.export_reviews(args.csv, law.current_entries(rows, state))
