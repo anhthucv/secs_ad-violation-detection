@@ -74,6 +74,17 @@ File môi trường riêng cần cung cấp `VIETREGGUARD_MINIO_ENDPOINT`, `AWS_
 
 Trong Console MinIO T07, cổng local mặc định 9001, mở **Buckets** → bucket T29 → prefix tương ứng. Xem file `part-*.parquet` trong `posts/` và các bảng chẩn đoán. Lệnh `verify` đọc trực tiếp Parquet từ cùng đích S3A, kiểm tra các bảng, đối chiếu ID và provenance với `decisions`, kiểm tra vector và in thống kê.
 
+## Chạy BGE-M3 trên Google Colab
+
+Dùng khi máy local không đủ ổ đĩa hoặc RAM. `export` tạo gói từ một output `--preprocess-only`, notebook tạo vector bằng `Encoder` nguyên bản của T15, `merge` kiểm tra rồi ghép vector theo (`source`, `post_id`, SHA-256 của text đã che) thành output mới và chạy `verify`. Thao tác chi tiết ở [COLAB.md](COLAB.md).
+
+```bash
+python -m dataset.t29.colab export --run /path/to/preprocess-run --package /path/outside/repo/colab
+python -m dataset.t29.colab merge --run /path/to/preprocess-run --vectors /path/to/t29_vectors.npz --output /path/to/new-run
+```
+
+Trên GPU, `Encoder` chạy float16, còn CPU chạy float32. `run_summary` lưu thiết bị, kiểu số và phiên bản thư viện ở `embedding_runtimes`, số bài bị cắt ở `truncated_posts`. `merge` chỉ ghi thư mục local.
+
 ## Đối chiếu từng bước
 
 | Công đoạn | Kiểm tra | PASS / FAIL |
