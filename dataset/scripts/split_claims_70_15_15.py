@@ -125,7 +125,10 @@ def split_claims_dataset(
     with input_csv.open("r", encoding="utf-8-sig", newline="") as fin:
         reader = csv.DictReader(fin)
         base_fields = list(reader.fieldnames or [])
-        rows = list(reader)
+        # Guideline section 0: non-ad / out-of-scope posts and non-claims never enter a split.
+        rows = [r for r in reader
+                if (r.get("post_scope") or "").strip().upper() not in ("NOT_AD", "OUT_OF_SCOPE")
+                and (r.get("label") or "").strip().upper() != "INVALID_CLAIM"]
 
     if not rows:
         raise ValueError(f"No rows found in {input_csv}")

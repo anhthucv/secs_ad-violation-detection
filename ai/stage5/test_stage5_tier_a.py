@@ -77,6 +77,15 @@ class Stage5TierATests(unittest.TestCase):
             self.assertEqual([r["label_id"] for r in csv_rows], [0, 1])
             self.assertEqual(csv_rows[0]["input_text"], "Hỗ trợ tiêu hóa.")
 
+    def test_load_claim_split_drops_excluded_rows(self):
+        rows = [{"claim_text": "a", "label": "COMPLIANT", "post_scope": "IN_SCOPE"},
+                {"claim_text": "b", "label": "", "post_scope": "NOT_AD"},
+                {"claim_text": "c", "label": "INVALID_CLAIM"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "s.jsonl"
+            path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            self.assertEqual([r["claim_text"] for r in load_claim_split(path)], ["a"])
+
     def test_assert_no_post_overlap_catches_leakage(self):
         tr = [{"post_id": "p1"}, {"post_id": "p2"}]
         dv = [{"post_id": "p3"}]
