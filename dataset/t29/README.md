@@ -76,7 +76,7 @@ Trong Console MinIO T07, cổng local mặc định 9001, mở **Buckets** → b
 
 ## Chạy BGE-M3 trên Google Colab
 
-Dùng khi máy local không đủ ổ đĩa hoặc RAM. `export` tạo gói từ một output `--preprocess-only`, notebook tạo vector bằng `Encoder` nguyên bản của T15, `merge` kiểm tra rồi ghép vector theo (`source`, `post_id`, SHA-256 của text đã che) thành output mới và chạy `verify`. Thao tác chi tiết ở [COLAB.md](COLAB.md).
+Dùng khi máy local không đủ ổ đĩa hoặc RAM. `export` tạo gói từ một output `--preprocess-only`, notebook tạo vector bằng `Encoder` nguyên bản của T15, `merge` kiểm tra rồi ghép vector theo (`source`, `post_id`, SHA-256 của text đã che) thành output mới và chạy `verify`. 
 
 ```bash
 python -m dataset.t29.colab export --run /path/to/preprocess-run --package /path/outside/repo/colab
