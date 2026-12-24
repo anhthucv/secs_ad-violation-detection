@@ -1,0 +1,218 @@
+"""Unit tests for Stage 3 MinIO media I/O, OCR/ASR enrichment, vLLM client, and Celery/local orchestration."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from ai.stage3.claim_decomposer import check_vllm_health  # noqa: E402
+from ai.stage3.enrichment import _cached_whisper_model, run_asr_for_post, run_ocr_for_post  # noqa: E402
+from ai.stage3.media_io import extract_media_items, fetch_media_file, parse_s3_uri  # noqa: E402
+from ai.stage3.run_stage3 import run_pipeline  # noqa: E402
+from ai.stage3.tasks import decompose_claims_sync, process_post_sync  # noqa: E402
+
+
+class _FakeHTTPResp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class Stage3WorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.dict_path = REPO_ROOT / "streaming/dictionaries/dictionary-v1.json"
+
+    def test_parse_s3_uri_and_extract_media_items_dedup(self):
+        bucket, key = parse_s3_uri("s3://posts-media/FacebookAds_123.mp4")
+        self.assertEqual((bucket, key), ("posts-media", "FacebookAds_123.mp4"))
+        with self.assertRaises(ValueError):
+            parse_s3_uri("http://example.com/a.mp4")
+
+        items = extract_media_items({
+            "media_items": [{"type": "video", "path": "s3://posts-media/v.mp4"}],
+            "media_uri": "s3://posts-media/v.mp4",
+            "media_path": "data\\media\\v.mp4",
+        })
+        self.assertEqual(items, [{"type": "video", "path": "s3://posts-media/v.mp4"}])
+        self.assertEqual(
+            extract_media_items({"media_uri": "s3://posts-media/a.mp4", "media_path": "data\\media\\a.mp4"}),
+            [{"type": "video", "path": "s3://posts-media/a.mp4"}],
+        )
+        self.assertEqual(
+            extract_media_items({"media_path": "data\\media\\img.jpg"}),
+            [{"type": "image", "path": "data\\media\\img.jpg"}],
+        )
+
+    def test_fetch_media_file_s3_downloads_and_cleans_tempfile(self):
+        downloaded_paths: list[Path] = []
+
+        class _FakeS3:
+            def download_file(self, bucket, key, filename):
+                self.last = (bucket, key, filename)
+                Path(filename).write_bytes(b"fake-video-bytes")
+
+        fake_s3 = _FakeS3()
+        with patch("ai.stage3.media_io._s3_client", return_value=fake_s3):
+            with fetch_media_file(
+                "s3://posts-media/demo.mp4",
+                endpoint="http://127.0.0.1:9000",
+                access_key="minioadmin",
+                secret_key="secret",
+            ) as local_path:
+                downloaded_paths.append(local_path)
+                self.assertTrue(local_path.is_file())
+                self.assertEqual(local_path.read_bytes(), b"fake-video-bytes")
+                self.assertEqual(local_path.suffix, ".mp4")
+
+        self.assertFalse(downloaded_paths[0].exists())
+
+    def test_asr_and_ocr_enrichment_reuse_live_and_error_isolation(self):
+        # Reuse path
+        reused = run_asr_for_post({"post_id": "p1", "transcript_text": "uống là khỏi bệnh"})
+        self.assertEqual(reused["asr_status"], "reused")
+        self.assertEqual(reused["asr_text"], "uống là khỏi bệnh")
+
+        # Live ASR path using stub ai.asr.transcribe module + fake local video
+        with tempfile.TemporaryDirectory() as tmp:
+            vid = Path(tmp) / "clip.mp4"
+            vid.write_bytes(b"00")
+            fake_mod = types.SimpleNamespace(
+                load=lambda m, device="cuda", compute_type="float16": ("MODEL", m, device),
+                transcribe=lambda model, p: ("Cam kết khỏi hẳn sau 7 ngày", 12.345),
+            )
+            _cached_whisper_model.cache_clear()
+            with patch.dict(sys.modules, {"ai.asr.transcribe": fake_mod}):
+                res = run_asr_for_post(
+                    {"post_id": "p2", "media_uri": str(vid)},
+                    model_dir="fake-ct2-dir",
+                    device="cpu",
+                    compute_type="int8",
+                )
+            self.assertEqual(res["asr_status"], "ok")
+            self.assertEqual(res["asr_text"], "Cam kết khỏi hẳn sau 7 ngày")
+            self.assertEqual(res["audio_seconds"], 12.35)
+
+            # Corrupt video error must be caught cleanly per post
+            def _boom(model, p):
+                raise RuntimeError("corrupt audio stream")
+
+            fake_err_mod = types.SimpleNamespace(load=fake_mod.load, transcribe=_boom)
+            _cached_whisper_model.cache_clear()
+            with patch.dict(sys.modules, {"ai.asr.transcribe": fake_err_mod}):
+                err_res = run_asr_for_post({"post_id": "p3", "media_uri": str(vid)}, model_dir="fake-ct2-dir")
+            self.assertEqual(err_res["asr_status"], "error")
+            self.assertIn("corrupt audio stream", err_res["asr_error"])
+
+        ocr_reused = run_ocr_for_post({"post_id": "p4", "ocr_text": "Đạt chuẩn GMP"})
+        self.assertEqual(ocr_reused, {"ocr_text": "Đạt chuẩn GMP", "ocr_status": "reused"})
+        ocr_skip = run_ocr_for_post({"post_id": "p5"})
+        self.assertEqual(ocr_skip, {"ocr_text": "", "ocr_status": "skipped_no_image"})
+
+    def test_vllm_fenced_json_health_and_fallback_rule(self):
+        health_payload = {"data": [{"id": "Qwen/Qwen2.5-7B-Instruct-AWQ"}]}
+        with patch("ai.stage3.claim_decomposer.urlopen", return_value=_FakeHTTPResp(json.dumps(health_payload).encode("utf-8"))):
+            health = check_vllm_health("http://127.0.0.1:8000/v1")
+        self.assertTrue(health["ok"])
+        self.assertEqual(health["models"], ["Qwen/Qwen2.5-7B-Instruct-AWQ"])
+
+        fenced_claims = {
+            "claims": [
+                {
+                    "claim_text": "Sản phẩm đặc trị dứt điểm viêm khớp.",
+                    "claim_source": "asr_text",
+                    "claim_type": "medical_treatment",
+                    "source_quote": "đặc trị dứt điểm viêm khớp",
+                },
+                {
+                    "claim_text": "Thực phẩm này không phải là thuốc.",
+                    "claim_source": "ocr_text",
+                    "claim_type": "compliance_disclaimer",
+                    "source_quote": "Thực phẩm này không phải là thuốc",
+                },
+            ]
+        }
+        vllm_resp = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "```json\n" + json.dumps(fenced_claims, ensure_ascii=False) + "\n```"
+                    }
+                }
+            ]
+        }
+        post = {
+            "post_id": "facebookads:777",
+            "platform": "facebookads",
+            "product_category": "xuong_khop",
+            "post_text": "Viên uống xương khớp chính hãng giúp giảm đau nhức.",
+            "ocr_text": "Thực phẩm này không phải là thuốc.",
+            "transcript_text": "Sản phẩm đặc trị dứt điểm viêm khớp hoàn toàn.",
+        }
+        with patch("ai.stage3.claim_decomposer.urlopen", return_value=_FakeHTTPResp(json.dumps(vllm_resp).encode("utf-8"))):
+            out = process_post_sync(post, dictionary_path=self.dict_path, backend="vllm")
+
+        self.assertEqual(out["backend"], "vllm")
+        self.assertEqual(out["claim_status"], "ok")
+        self.assertEqual(out["asr_status"], "reused")
+        self.assertEqual(out["ocr_status"], "reused")
+        self.assertEqual(out["claim_count"], 2)
+        self.assertEqual({c["claim_source"] for c in out["claims"]}, {"asr_text", "ocr_text"})
+
+        # Explicit error when fallback_rule=False, clean fallback when fallback_rule=True
+        with patch("ai.stage3.claim_decomposer.urlopen", side_effect=OSError("connection refused")):
+            with self.assertRaises(OSError):
+                decompose_claims_sync(post, dictionary_path=self.dict_path, backend="vllm", fallback_rule=False)
+            fb_out = decompose_claims_sync(post, dictionary_path=self.dict_path, backend="vllm", fallback_rule=True)
+        self.assertEqual(fb_out["claim_status"], "fallback_rule")
+        self.assertEqual(fb_out["backend"], "rule")
+        self.assertIn("connection refused", fb_out["vllm_error"])
+        self.assertGreaterEqual(fb_out["claim_count"], 1)
+
+    def test_run_stage3_cli_local_mode_writes_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            in_jsonl = root / "posts.jsonl"
+            out_jsonl = root / "stage3.jsonl"
+            in_jsonl.write_text(
+                json.dumps(
+                    {
+                        "post_id": "tiki:1.2",
+                        "platform": "tiki",
+                        "domain": "dietary_supplements",
+                        "post_text": "Bổ sung Vitamin C 1000mg và Kẽm giúp tăng sức đề kháng hiệu quả.",
+                        "ocr_text": "Thực phẩm này không phải là thuốc, không có tác dụng thay thế thuốc chữa bệnh.",
+                        "media_uri": "s3://posts-media/Tiki_1_2_01.jpg",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            summary = run_pipeline(
+                input_jsonl=in_jsonl,
+                out_jsonl=out_jsonl,
+                mode="local",
+                options={"dictionary_path": str(self.dict_path), "backend": "rule"},
+            )
+            self.assertEqual(summary["posts_processed"], 1)
+            self.assertEqual(summary["posts_with_claims"], 1)
+            lines = [json.loads(l) for l in out_jsonl.read_text(encoding="utf-8").splitlines() if l.strip()]
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(lines[0]["post_id"], "tiki:1.2")
+            self.assertGreaterEqual(lines[0]["claim_count"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

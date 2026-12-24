@@ -1,0 +1,6 @@
+# T13 ASR. Model: convert the gated vinai/PhoWhisper-small once (needs a HuggingFace login and transformers + torch):
+#   python -m ctranslate2.converters.transformers --model vinai/PhoWhisper-small \
+#       --output_dir ../models/phowhisper-small-ct2 --quantization float16 \
+#       --copy_files tokenizer.json preprocessor_config.json
+# CTranslate2 GPU needs CUDA 12 cuBLAS and cuDNN 9 on the library path (pip: nvidia-cublas-cu12, nvidia-cudnn-cu12).
+faster-whisper==1.2.1
