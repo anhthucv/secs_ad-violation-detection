@@ -83,12 +83,23 @@ class CrawlToKafkaTests(unittest.TestCase):
 
     def test_producer_command_and_exit_codes(self):
         path = str(self.data / 'fixture' / 'posts.jsonl')
-        with patch.dict(os.environ, {'KAFKA_BOOTSTRAP_SERVERS': 'kafka:19092'}):
+        with patch.dict(os.environ, {'KAFKA_BOOTSTRAP_SERVERS': 'kafka:19092', 'AIRFLOW_MEDIA_URI_PREFIX': ''}):
             with patch.object(pipeline.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run:
                 pipeline.publish_kafka(path)
             run.assert_called_once_with(
                 [pipeline.RUNTIME, '-u', '-m', 'producer', '--input', path, '--topic', 'posts.raw',
-                 '--bootstrap-servers', 'kafka:19092', '--adapt'],
+                 '--bootstrap-servers', 'kafka:19092', '--adapt', '--media-uri-prefix', 's3://posts-media/'],
+                cwd=pipeline.PROJECT_ROOT, timeout=1200,
+            )
+        with patch.dict(
+            os.environ,
+            {'KAFKA_BOOTSTRAP_SERVERS': 'kafka:19092', 'AIRFLOW_MEDIA_URI_PREFIX': 's3://custom-bucket/'},
+        ):
+            with patch.object(pipeline.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run:
+                pipeline.publish_kafka(path)
+            run.assert_called_once_with(
+                [pipeline.RUNTIME, '-u', '-m', 'producer', '--input', path, '--topic', 'posts.raw',
+                 '--bootstrap-servers', 'kafka:19092', '--adapt', '--media-uri-prefix', 's3://custom-bucket/'],
                 cwd=pipeline.PROJECT_ROOT, timeout=1200,
             )
         with patch.object(pipeline.subprocess, 'run', return_value=SimpleNamespace(returncode=2)):
