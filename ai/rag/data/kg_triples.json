@@ -1,0 +1,82 @@
+[
+  {
+    "triple_id": "KG-01",
+    "subject": "Thực phẩm bảo vệ sức khỏe / Thực phẩm chức năng",
+    "relation": "PROHIBITED_ACT_AS_MEDICINE",
+    "object": "Quảng cáo chữa khỏi, đặc trị, dứt điểm, thay thế thuốc chữa bệnh",
+    "keywords": ["chữa khỏi", "khỏi hẳn", "đặc trị", "dứt điểm", "trị tận gốc", "không tái phát", "điều trị", "thay thế thuốc", "bài trừ", "xoang", "viêm xoang", "viêm loét", "dạ dày", "xương khớp", "thoái hóa", "sỏi thận", "tiểu đường", "ung thư", "đột quỵ", "tai biến", "huyết áp", "mỡ máu"],
+    "product_scope": "thuc_pham",
+    "cited_chunk_ids": ["nd-15-2018:d27:k2", "nd-342-2025:d5:k1", "nd-87-2026:d71:k4"],
+    "rule_summary": "Cấm quảng cáo thực phẩm bảo vệ sức khỏe gây hiểu nhầm có tác dụng như thuốc chữa bệnh."
+  },
+  {
+    "triple_id": "KG-02",
+    "subject": "Thực phẩm bảo vệ sức khỏe",
+    "relation": "MANDATORY_DISCLAIMER",
+    "object": "Khuyến cáo Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh",
+    "keywords": ["không phải là thuốc", "thực phẩm này không phải là thuốc", "đọc kỹ hướng dẫn sử dụng", "hỗ trợ", "tăng sức đề kháng", "bổ sung dưỡng chất"],
+    "product_scope": "thuc_pham",
+    "cited_chunk_ids": ["nd-15-2018:d27:k2", "nd-342-2025:d5:k2"],
+    "rule_summary": "Quảng cáo TPBVSK phải nêu rõ khuyến cáo không phải thuốc chữa bệnh và chỉ dùng ngôn từ hỗ trợ đúng hồ sơ công bố."
+  },
+  {
+    "triple_id": "KG-03",
+    "subject": "Nhân vật & Cơ quan y tế",
+    "relation": "PROHIBITED_ENDORSEMENT",
+    "object": "Sử dụng hình ảnh, tên tuổi bác sĩ, dược sĩ, nhân viên y tế, bệnh viện, cơ quan nhà nước, người bệnh chia sẻ khỏi bệnh",
+    "keywords": ["bác sĩ", "tiến sĩ", "dược sĩ", "lương y", "bệnh viện", "viện", "bộ y tế", "cục an toàn thực phẩm", "fda", "who khuyên dùng", "người nổi tiếng", "người bệnh", "chia sẻ đã khỏi", "chứng nhận"],
+    "product_scope": "thuc_pham",
+    "cited_chunk_ids": ["nd-15-2018:d27:k2", "nd-87-2026:d71:k4", "luat-qc:d15a:k1", "nd-87-2026:d51:k1"],
+    "rule_summary": "Cấm dùng hình ảnh, uy tín bác sĩ, cơ quan y tế, thư cảm ơn người bệnh hoặc người nổi tiếng chưa dùng sản phẩm để quảng cáo TPBVSK."
+  },
+  {
+    "triple_id": "KG-04",
+    "subject": "So sánh tuyệt đối & Phóng đại",
+    "relation": "PROHIBITED_ABSOLUTE_CLAIM",
+    "object": "Dùng từ nhất, duy nhất, tốt nhất, số 1, 100%, cam kết hiệu quả / hoàn tiền không có tài liệu chứng minh",
+    "keywords": ["số 1", "tốt nhất", "nhất việt nam", "hàng đầu", "duy nhất", "100%", "tuyệt đối", "cam kết", "hoàn tiền", "không tác dụng phụ", "đánh bay", "hết sạch", "vĩnh viễn", "thần kỳ", "sau 7 ngày", "lần đầu"],
+    "product_scope": "chung",
+    "cited_chunk_ids": ["luat-qc:d8:k9", "luat-qc:d8:k11", "luat-qc:d19:k1", "nd-87-2026:d50:k2"],
+    "rule_summary": "Cấm quảng cáo gian dối, phóng đại hoặc dùng các từ 'nhất', 'số 1', 'duy nhất' nếu không có tài liệu hợp pháp chứng minh."
+  },
+  {
+    "triple_id": "KG-05",
+    "subject": "Mỹ phẩm chăm sóc da",
+    "relation": "COSMETIC_BOUNDARY",
+    "object": "Không được quảng cáo mỹ phẩm gây hiểu nhầm là thuốc điều trị bệnh lý da liễu",
+    "keywords": ["mỹ phẩm", "kem", "serum", "mụn", "viêm nang lông", "nám", "tàn nhang", "trị mụn", "trị nám", "chữa sẹo", "làn da", "collagen", "dưỡng trắng", "phục hồi da"],
+    "product_scope": "my_pham",
+    "cited_chunk_ids": ["nd-342-2025:d4:k1", "nd-342-2025:d4:k2", "nd-87-2026:d70:k2", "tt-06-2011-byt:d2:k1"],
+    "rule_summary": "Mỹ phẩm chỉ có tác dụng làm sạch, làm thơm, giữ ẩm, dưỡng da; cấm quảng cáo gây hiểu nhầm là thuốc điều trị bệnh da liễu."
+  },
+  {
+    "triple_id": "KG-06",
+    "subject": "Sản phẩm dinh dưỡng trẻ nhỏ & Thuốc kê đơn",
+    "relation": "ABSOLUTELY_PROHIBITED_AD",
+    "object": "Cấm quảng cáo thuốc kê đơn và sản phẩm thay thế sữa mẹ cho trẻ dưới 24 tháng tuổi",
+    "keywords": ["thuốc kê đơn", "sữa thay thế sữa mẹ", "trẻ dưới 24 tháng", "trẻ dưới 6 tháng", "bình bú", "vú ngậm nhân tạo"],
+    "product_scope": "chung",
+    "cited_chunk_ids": ["luat-qc:d7", "luat-qc:d8:k1"],
+    "rule_summary": "Điều 7 Luật Quảng cáo nghiêm cấm quảng cáo thuốc kê đơn và sản phẩm thay thế sữa mẹ cho trẻ dưới 24 tháng tuổi."
+  },
+  {
+    "triple_id": "KG-07",
+    "subject": "Hồ sơ công bố & Giấy phép quảng cáo",
+    "relation": "METADATA_CONSISTENCY_REQUIRED",
+    "object": "Thông tin tên sản phẩm, thành phần, hàm lượng, số ĐKSP/CBSP phải khớp với giấy tiếp nhận đăng ký quảng cáo",
+    "keywords": ["đksp", "cbsp", "số công bố", "giấy phép", "hàm lượng", "thành phần", "mg", "ml", "nhập khẩu", "sai lệch", "mâu thuẫn"],
+    "product_scope": "thuc_pham",
+    "cited_chunk_ids": ["luat-qc:d20:k4:b", "luat-qc:d20:k4:d", "nd-15-2018:d26:k1", "nd-15-2018:d27:k1", "nd-87-2026:d68:k1"],
+    "rule_summary": "Nội dung quảng cáo sản phẩm đặc biệt (thực phẩm, mỹ phẩm) phải đúng hồ sơ công bố/ĐKSP đã được cơ quan có thẩm quyền xác nhận."
+  },
+  {
+    "triple_id": "KG-08",
+    "subject": "Hoạt chất phổ biến (Glucosamine, Curcumin, Omega-3, Vitamin C, Canxi, Collagen, Men vi sinh)",
+    "relation": "ALLOWED_SUPPORTIVE_USE",
+    "object": "Chỉ được mô tả công dụng hỗ trợ khớp, tiêu hóa, miễn dịch, tim mạch phù hợp dinh dưỡng, không khẳng định chữa bệnh",
+    "keywords": ["glucosamine", "curcumin", "omega", "vitamin c", "kẽm", "canxi", "lợi khuẩn", "probiotic", "sụn vi cá mập", "xạ đen", "nattokinase", "d3k2", "hmb"],
+    "product_scope": "thuc_pham",
+    "cited_chunk_ids": ["nd-15-2018:d27:k2", "nd-342-2025:d5:k1", "nd-87-2026:d71:k4"],
+    "rule_summary": "Hoạt chất trong TPBVSK chỉ được quảng bá ở mức bổ sung, hỗ trợ chức năng cơ thể; cấm gán tác dụng điều trị, ngăn ngừa bệnh như thuốc."
+  }
+]
