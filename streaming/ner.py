@@ -62,25 +62,68 @@ def verified_bundle(directory: Path) -> ModelBundle:
                        mode, maximum, pad_id, data["logits"])
 
 
+_VN_TONE_SWAP_LIST = (
+    ("óa", "oá"), ("òa", "oà"), ("ỏa", "oả"), ("õa", "oã"), ("ọa", "oạ"),
+    ("óe", "oé"), ("òe", "oè"), ("ỏe", "oẻ"), ("õe", "oẽ"), ("ọe", "oẹ"),
+    ("úy", "uý"), ("ùy", "uỳ"), ("ủy", "uỷ"), ("ũy", "uỹ"), ("ụy", "uỵ"),
+)
+_VN_TONE_EQUIV_PAIRS = frozenset(_VN_TONE_SWAP_LIST) | frozenset((b, a) for a, b in _VN_TONE_SWAP_LIST)
+
+
 def segmented_positions(text: str, segmented: str) -> list[int | None]:
     """Map segmented Unicode character indices back to normalized text."""
-    source = iter((i, char) for i, char in enumerate(text) if not char.isspace())
-    current = next(source, None)
-    positions = []
-    previous = None
-    for char in segmented:
+    source_chars = [(i, char) for i, char in enumerate(text) if not char.isspace()]
+    src_idx = 0
+    seg_idx = 0
+    positions: list[int | None] = []
+    previous: int | None = None
+
+    while seg_idx < len(segmented):
+        char = segmented[seg_idx]
         if char.isspace():
             positions.append(None)
-        elif current is not None and char == current[1]:
-            previous = current[0]
+            seg_idx += 1
+        elif src_idx < len(source_chars) and (
+            char == source_chars[src_idx][1]
+            or (ord(source_chars[src_idx][1]) > 0xFFFF and ord(char) == (ord(source_chars[src_idx][1]) & 0xFFFF))
+        ):
+            previous = source_chars[src_idx][0]
             positions.append(previous)
-            current = next(source, None)
-        elif (char == "_" and current is not None and previous is not None
-              and positions and positions[-1] == previous and current[0] > previous + 1):
+            src_idx += 1
+            seg_idx += 1
+        elif (
+            char == "_"
+            and src_idx < len(source_chars)
+            and previous is not None
+            and positions
+            and positions[-1] == previous
+            and source_chars[src_idx][0] > previous + 1
+        ):
             positions.append(None)
+            seg_idx += 1
+        elif (
+            src_idx + 1 < len(source_chars)
+            and seg_idx + 1 < len(segmented)
+            and source_chars[src_idx + 1][0] == source_chars[src_idx][0] + 1
+        ):
+            src_pair = source_chars[src_idx][1] + source_chars[src_idx + 1][1]
+            seg_pair = segmented[seg_idx : seg_idx + 2]
+            if (
+                (src_pair.casefold(), seg_pair.casefold()) in _VN_TONE_EQUIV_PAIRS
+                and src_pair[0].isupper() == seg_pair[0].isupper()
+                and src_pair[1].isupper() == seg_pair[1].isupper()
+            ):
+                positions.append(source_chars[src_idx][0])
+                previous = source_chars[src_idx + 1][0]
+                positions.append(previous)
+                src_idx += 2
+                seg_idx += 2
+            else:
+                raise ValueError("segmentation changed text")
         else:
             raise ValueError("segmentation changed text")
-    if current is not None:
+
+    if src_idx < len(source_chars):
         raise ValueError("segmentation omitted text")
     return positions
 

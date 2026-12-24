@@ -58,6 +58,10 @@ tmp/
 # Large dataset files
 # =============================
 dataset/raw/
+# Bài crawl có số điện thoại: chỉ commit phân công và nhãn
+data/gold_1000/*
+!data/gold_1000/assignments.json
+!data/gold_1000/annotations/
 dataset/processed/
 crawler/data/
 *.kafka-checkpoint.json

@@ -20,6 +20,7 @@ x-airflow: &airflow
     AIRFLOW_CRAWLER: ${AIRFLOW_CRAWLER:-fixture}
     AIRFLOW_CRAWLER_TARGETS: ${AIRFLOW_CRAWLER_TARGETS:-}
     AIRFLOW_CRAWLER_SOURCE_FILE: ${AIRFLOW_CRAWLER_SOURCE_FILE:-}
+    AIRFLOW_MEDIA_URI_PREFIX: ${AIRFLOW_MEDIA_URI_PREFIX:-s3://posts-media/}
   volumes:
     - airflow-logs:/opt/airflow/logs
 
