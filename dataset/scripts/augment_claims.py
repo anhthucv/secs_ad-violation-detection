@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -22,7 +23,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from ai.stage3.claim_decomposer import _jaccard, _norm_tokens, decompose_claims  # noqa: E402
+from ai.stage3.claim_decomposer import (  # noqa: E402
+    _classify_claim, _jaccard, _norm_tokens, decompose_claims,
+)
 from ai.stage3.enrichment import run_asr_for_post  # noqa: E402
 from streaming.dictionary import file_payload, parse_snapshot  # noqa: E402
 from streaming.normalization import normalize  # noqa: E402
@@ -35,6 +38,15 @@ SKIP_SCOPES = {"NOT_AD", "OUT_OF_SCOPE"}
 CHUNK_CHARS = 1200
 CHUNK_OVERLAP_WORDS = 15
 MAX_CONSECUTIVE_ERRORS = 5
+
+_PROMO_RE = re.compile(
+    r"\b\d+\s*(?:k|đ|vnđ|đồng|nghìn|ngàn)\b|\bmua\s+\d+|\btặng\s+\d+|\bship\b|\b(?:giá|ưu đãi|khuyến mãi|voucher|combo)\b", re.I)
+# tuyên bố về lợi ích hoặc độ an toàn của sản phẩm mà bộ từ khóa của stage 3 không có
+_BENEFIT_RE = re.compile(
+    r"\b(?:giúp|hỗ trợ|cải thiện|chữa|trị|khỏi|ngăn|phòng|bổ (?:thận|gan|máu|não|khí|huyết)|tráng dương|thanh lọc|giải độc|đào thải|"
+    r"làm chậm|giảm ngay|tăng (?:cường|gấp|chất lượng)|gấp .{1,25}lần|hiệu quả|công dụng|tác dụng|an toàn|lành tính|thần dược|thần kỳ)\b", re.I)
+_HEALTH_FACT_RE = re.compile(
+    r"\b(?:dấu hiệu|triệu chứng|nguyên nhân)\b|\bcó thể (?:dẫn đến|gây|gặp)\b|\bmỗi năm\b|\bđộ tuổi\b", re.I)
 
 
 def read_sheet(path: Path) -> tuple[list[str], dict[str, list[dict[str, str]]]]:
@@ -174,6 +186,18 @@ def new_claims(texts: dict[str, str], existing: list[str], snapshot: Any, vllm: 
     return kept
 
 
+def polish(claim: dict[str, Any]) -> dict[str, Any] | None:
+    """Bỏ giá bán, mô tả cảm quan, kiến thức bệnh học; gán lại claim_type vì vLLM hay chọn sai."""
+    text = claim["claim_text"]
+    claim_type = _classify_claim(text, claim["matched_phrase_ids"])
+    if _PROMO_RE.search(text) and claim_type not in ("medical_treatment", "efficacy_exaggeration", "authority_certification"):
+        return None
+    benefit = _BENEFIT_RE.search(text)
+    if not benefit and (claim_type is None or _HEALTH_FACT_RE.search(text)):
+        return None
+    return {**claim, "claim_type": claim_type or "general_health_claim"}
+
+
 def sheet_rows(header: list[str], old_rows: list[dict[str, str]], claims: list[dict[str, Any]]) -> list[list[str]]:
     shared = {c: next((r[c] for r in old_rows if r.get(c)), "") for c in POST_COLUMNS}
     last = max((int(m[1]) for r in old_rows if (m := re.fullmatch(r"C(\d+)", r["claim_id"]))), default=0)
@@ -231,7 +255,8 @@ def cmd_claims(args: argparse.Namespace) -> int:
         post = posts[pid]
         spoken = (asr.get(pid) or {}).get("asr_text") or post.get("transcript_text") or ""
         texts[pid] = {"post_text": post.get("post_text") or "", "ocr_text": post.get("ocr_text") or "", "asr_text": spoken}
-        keys[pid] = [bool(spoken), args.rule_only]  # có thêm ASR hoặc đổi chế độ thì tách lại bài đó
+        # có thêm ASR/OCR hoặc đổi chế độ thì tách lại bài đó
+        keys[pid] = hashlib.sha1(json.dumps([texts[pid], args.rule_only], sort_keys=True).encode()).hexdigest()
     cache = args.out_csv.with_suffix(".cache.jsonl")
     drop_partial_line(cache)
     done = read_jsonl(cache)
@@ -244,7 +269,8 @@ def cmd_claims(args: argparse.Namespace) -> int:
 
     errors = run_resumable(todo, work, cache, workers=1 if args.rule_only else args.workers)
     done = read_jsonl(cache)
-    selected = {pid: done[pid]["claims"] for pid in in_scope if pid in done}
+    raw = {pid: done[pid]["claims"] for pid in in_scope if pid in done}
+    selected = {pid: [kept for claim in claims if (kept := polish(claim))] for pid, claims in raw.items()}
     with args.out_csv.open("w", encoding="utf-8-sig", newline="") as fout:
         writer = csv.writer(fout)
         writer.writerow(header)
@@ -253,6 +279,8 @@ def cmd_claims(args: argparse.Namespace) -> int:
     print(json.dumps({
         "existing_claims": sum(len(rows) for rows in sheet.values()),
         "new_claims": sum(map(len, selected.values())),
+        "posts_processed": len(selected),
+        "dropped_as_noise": sum(map(len, raw.values())) - sum(map(len, selected.values())),
         "new_by_source": Counter(c["claim_source"] for claims in selected.values() for c in claims),
         "posts_with_new_claims": sum(bool(claims) for claims in selected.values()),
         "skipped_out_of_scope": len(posts) - len(in_scope),
