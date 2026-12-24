@@ -16,7 +16,10 @@ import random
 import re
 from pathlib import Path
 
-from crawl_posts import CATEGORY_KEYWORDS, guess_category, normalize_text
+if __package__ == "dataset.scripts":
+    from crawler.crawl_posts import CATEGORY_KEYWORDS, guess_category, normalize_text
+else:
+    from crawl_posts import CATEGORY_KEYWORDS, guess_category, normalize_text
 
 # Từ khóa phạm vi bổ sung cho các nhóm guess_category chưa có (chỉ dùng khi nhóm cũ ra "khac").
 EXTRA = {
