@@ -12,9 +12,7 @@ pip install -r dataset/annotation_tool/requirements.txt
 
 | File | Bắt buộc | Nguồn |
 |---|---|---|
-| `gold_1000.csv` | Có | Tải tab `gold_1000_annotation` của Google Sheet dạng CSV |
-| `posts_full.jsonl` | Nên có | Toàn văn bài và OCR; thiếu thì chỉ thấy bản rút gọn |
-| `asr_1000.jsonl` | Nên có | Lời nói trong video, do `augment_claims.py asr` tạo |
+| `gold_1000.jsonl` | Có | Một file duy nhất, mỗi dòng một bài: toàn văn, OCR, ASR và claim. Xin nhóm, hoặc tạo bằng `pack.py` |
 | `media/` | Không | Ảnh/video; thiếu thì bấm "Mở bài gốc" |
 
 ## Gán nhãn
@@ -45,4 +43,4 @@ git push
 python dataset/annotation_tool/store.py
 ```
 
-Kết quả ở `data/gold_1000/gold_merged.csv`. `review_status`: `reviewed` là đã chốt, `conflict` là bất đồng cần họp, `unreviewed` là chưa ai chấm.
+Kết quả ở `data/gold_1000/gold_labeled.csv`. `review_status`: `reviewed` là đã chốt, `conflict` là bất đồng cần họp, `unreviewed` là chưa ai chấm.

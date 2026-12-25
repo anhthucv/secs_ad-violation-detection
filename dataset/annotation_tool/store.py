@@ -1,6 +1,6 @@
 """Đọc bài/claim cần gán, lưu nhãn riêng từng người, gộp kết quả và tính Cohen's Kappa.
 
-    python dataset/annotation_tool/store.py     # -> data/gold_1000/gold_merged.csv
+    python dataset/annotation_tool/store.py     # -> data/gold_1000/gold_labeled.csv
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from dataset.scripts.augment_claims import POST_COLUMNS, drop_partial_line, read_jsonl, read_sheet  # noqa: E402
+from dataset.scripts.augment_claims import POST_COLUMNS, drop_partial_line, read_jsonl  # noqa: E402
 
 DATA_DIR = REPO_ROOT / "data/gold_1000"
 ANNOTATORS = ("Nghia", "Phuoc", "Thu")
@@ -38,31 +38,6 @@ LABELS = (
     "INVALID_CLAIM",
 )
 CLAIM_COLUMNS = ("claim_id", "claim_source", "claim_type", "claim_text")
-
-
-def machine_label(row: dict[str, str]) -> dict[str, str]:
-    label = row.get("label 1") or row.get("label") or ""
-    if label not in LABELS:
-        return {}
-    return {"label": label, **{c: row.get(c, "") for c in ("annotation_reason", "regulation_reference")}}
-
-
-def load_tasks(sheet: Path, new_claims: Path | None = None) -> dict[str, dict[str, Any]]:
-    """{post_id: thông tin bài + claims}. Phạm vi bài do người gán; nhãn claim có sẵn là của máy nên để riêng ở `machine`."""
-    _, rows = read_sheet(sheet)
-    if new_claims:
-        for pid, extra in read_sheet(new_claims)[1].items():
-            rows.setdefault(pid, []).extend(extra)
-    tasks = {}
-    for pid, post_rows in rows.items():
-        claims: dict[str, dict[str, str]] = {}  # claim mới có thể đã được dán vào sheet: giữ một dòng mỗi claim_id
-        for row in post_rows:
-            if row.get("claim_text"):
-                claims.setdefault(row["claim_id"], {**{c: row.get(c, "") for c in CLAIM_COLUMNS}, "machine": machine_label(row)})
-        post = {c: post_rows[0].get(c, "") for c in POST_COLUMNS if c != "missing_warning"}
-        post["post_scope"] = majority([r["post_scope"] for r in post_rows if r.get("post_scope") in SCOPES])
-        tasks[pid] = {**post, "claims": list(claims.values())}
-    return dict(sorted(tasks.items(), key=lambda item: int(item[1]["sample_no"] or 0)))
 
 
 def load_assignments(path: Path) -> dict[str, tuple[int, int]]:
@@ -188,14 +163,15 @@ def merged_rows(tasks: dict[str, Any], done: dict[str, dict[str, Any]]) -> list[
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sheet", type=Path, default=DATA_DIR / "gold_1000.csv")
-    ap.add_argument("--new-claims", type=Path, default=None)
+    ap.add_argument("--data", type=Path, default=DATA_DIR / "gold_1000.jsonl")
     ap.add_argument("--annotations", type=Path, default=DATA_DIR / "annotations")
-    ap.add_argument("--out", type=Path, default=DATA_DIR / "gold_merged.csv")
+    ap.add_argument("--out", type=Path, default=DATA_DIR / "gold_labeled.csv")
     args = ap.parse_args(argv)
-    if args.out.resolve() == args.sheet.resolve():
-        ap.error("--out trùng --sheet: sẽ ghi đè sheet gốc")
-    tasks = load_tasks(args.sheet, args.new_claims)
+    if args.out.resolve() == args.data.resolve():
+        ap.error("--out trùng --data: sẽ ghi đè dữ liệu gốc")
+    tasks = read_jsonl(args.data)
+    if not tasks:
+        ap.error(f"không có dữ liệu ở {args.data}")
     done = {
         name: {p: r for p, r in load_annotations(args.annotations, name).items() if p in tasks and not problems(tasks[p], r)}
         for name in ANNOTATORS
