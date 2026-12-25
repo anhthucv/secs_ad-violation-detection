@@ -88,8 +88,8 @@ class CleanFBDataTests(unittest.TestCase):
                     "domain": None,
                     "gallery_ocr_text": "",
                     "description_ocr_text": "",
-                    "video_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0982.554.286\nSố: 10045/2019/ĐKSP",
-                    "combined_media_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0982.554.286\nSố: 10045/2019/ĐKSP",
+                    "video_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0900.000.001\nSố: 10045/2019/ĐKSP",
+                    "combined_media_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0900.000.001\nSố: 10045/2019/ĐKSP",
                     "quality_stats": {"image_count": 0, "video_frame_count": 30},
                 },
                 {
@@ -98,8 +98,8 @@ class CleanFBDataTests(unittest.TestCase):
                     "domain": None,
                     "gallery_ocr_text": "",
                     "description_ocr_text": "",
-                    "video_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0982.554.286\nSố: 10045/2019/ĐKSP",
-                    "combined_media_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0982.554.286\nSố: 10045/2019/ĐKSP",
+                    "video_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0900.000.001\nSố: 10045/2019/ĐKSP",
+                    "combined_media_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0900.000.001\nSố: 10045/2019/ĐKSP",
                     "quality_stats": {"image_count": 0, "video_frame_count": 30},
                 },
                 {
@@ -139,8 +139,8 @@ class CleanFBDataTests(unittest.TestCase):
                     "domain": None,
                     "gallery_ocr_text": "",
                     "description_ocr_text": "",
-                    "video_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0982.554.286\nSố: 10045/2019/ĐKSP",
-                    "combined_media_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0982.554.286\nSố: 10045/2019/ĐKSP",
+                    "video_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0900.000.001\nSố: 10045/2019/ĐKSP",
+                    "combined_media_ocr_text": "TRÀ HOA HÒE\nHạ huyết áp\nHotline: 0900.000.001\nSố: 10045/2019/ĐKSP",
                     "quality_stats": {"image_count": 0, "video_frame_count": 30},
                 },
                 {
@@ -192,7 +192,7 @@ class CleanFBDataTests(unittest.TestCase):
                     **base_post,
                     "post_id": "facebookads:111",
                     "platform": "facebookads",
-                    "post_text": "Trà hoa hòe hỗ trợ hạ huyết áp nhanh chóng liên hệ 0982554286",
+                    "post_text": "Trà hoa hòe hỗ trợ hạ huyết áp nhanh chóng liên hệ 0900000001",
                     "media_path": r"data\media\FacebookAds_111.mp4",
                 },
                 # 2. Exact duplicate of #1
@@ -200,7 +200,7 @@ class CleanFBDataTests(unittest.TestCase):
                     **base_post,
                     "post_id": "facebookads:112",
                     "platform": "facebookads",
-                    "post_text": "Trà hoa hòe hỗ trợ hạ huyết áp nhanh chóng liên hệ 0982554286",
+                    "post_text": "Trà hoa hòe hỗ trợ hạ huyết áp nhanh chóng liên hệ 0900000001",
                     "media_path": None,
                 },
                 # 3. Empty caption rescued by OCR

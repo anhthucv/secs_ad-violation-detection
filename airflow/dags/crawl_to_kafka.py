@@ -137,8 +137,10 @@ def check_output(result):
 
 def publish_kafka(path):
     bootstrap = os.environ.get('KAFKA_BOOTSTRAP_SERVERS') or 'kafka:19092'
+    media_uri_prefix = os.environ.get('AIRFLOW_MEDIA_URI_PREFIX', '').strip() or 's3://posts-media/'
     command = [RUNTIME, '-u', '-m', 'producer', '--input', path,
-               '--topic', 'posts.raw', '--bootstrap-servers', bootstrap, '--adapt']
+               '--topic', 'posts.raw', '--bootstrap-servers', bootstrap, '--adapt',
+               '--media-uri-prefix', media_uri_prefix]
     LOGGER.info('Publishing %s to posts.raw via %s', path, bootstrap)
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT, timeout=PUBLISH_TIMEOUT.total_seconds())

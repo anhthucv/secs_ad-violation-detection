@@ -77,7 +77,7 @@ class CleanTikiDataTests(unittest.TestCase):
         )
 
     def test_anonymize_preserves_dksp_and_prices_while_masking_pii(self):
-        text = "Số: 10045/2019/ĐKSP\nGiá 1.199.000đ\nHotline: 0888938698\nEmail: test@example.vn\nhttps://zalo.me/g/abc"
+        text = "Số: 10045/2019/ĐKSP\nGiá 1.199.000đ\nHotline: 0900000002\nEmail: test@example.vn\nhttps://zalo.me/g/abc"
         masked, counts = cleaner.anonymize_text(text)
         self.assertIn("10045/2019/ĐKSP", masked)
         self.assertIn("1.199.000đ", masked)

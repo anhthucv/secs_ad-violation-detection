@@ -28,6 +28,26 @@ class NerContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             segmented_positions("AB", "A_B")
 
+    def test_segments_allow_vietnamese_tone_placement_normalization(self):
+        text = "Viên uống Collagen Thủy Phân giúp sức khỏe tiêu hóa."
+        segmented = "Viên uống Collagen_Thuỷ Phân giúp sức_khoẻ tiêu_hoá ."
+        offsets = segmented_positions(text, segmented)
+        self.assertEqual(len(offsets), len(segmented))
+        for tok in ("Collagen_Thuỷ", "sức_khoẻ", "tiêu_hoá"):
+            start = segmented.index(tok)
+            span = [i for i in offsets[start : start + len(tok)] if i is not None]
+            expected = tok.replace("_", " ").replace("Thuỷ", "Thủy").replace("khoẻ", "khỏe").replace("hoá", "hóa")
+            self.assertEqual(text[span[0] : span[-1] + 1], expected)
+
+    def test_segments_allow_astral_emoji_low16_truncation_from_vncorenlp(self):
+        text = "🏆 Khương Thảo Đan 👉 #100k"
+        segmented = "\uf3c6 Khương_Thảo_Đan \uf449 # 100 k"
+        offsets = segmented_positions(text, segmented)
+        self.assertEqual(len(offsets), len(segmented))
+        start = segmented.index("Khương_Thảo_Đan")
+        span = [i for i in offsets[start : start + len("Khương_Thảo_Đan")] if i is not None]
+        self.assertEqual(text[span[0] : span[-1] + 1], "Khương Thảo Đan")
+
     def test_bio_spans_scores_and_stray_i(self):
         text = "ABC Forte có kẽm"
         entities = decode_entities(text, [None, (0, 3), (4, 9), (10, 12), (13, 16), None],

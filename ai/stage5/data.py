@@ -23,6 +23,13 @@ FLAGGED_LABELS = frozenset({
 })
 
 
+def is_excluded(row: dict[str, Any]) -> bool:
+    """Rows the guideline drops: non-ad or out-of-scope posts, and lines that are not claims."""
+    scope = str(row.get("post_scope") or "").strip().upper()
+    label = str(row.get("label") or "").strip().upper()
+    return scope in ("NOT_AD", "OUT_OF_SCOPE") or label == "INVALID_CLAIM"
+
+
 def resolve_binary_label(row: dict[str, Any]) -> tuple[int, str]:
     """Map raw claim labels (`binary_label_id`, `label`, or Silver `status`) to `(0/1, name)`."""
     if row.get("binary_label_id") not in (None, ""):
@@ -78,7 +85,7 @@ def load_claim_split(path: Path, *, include_context: bool = True) -> list[dict[s
     normalized: list[dict[str, Any]] = []
     for idx, row in enumerate(raw_rows):
         claim_text = str(row.get("claim_text") or "").strip()
-        if not claim_text:
+        if not claim_text or is_excluded(row):
             continue
         label_id, binary_name = resolve_binary_label(row)
         item = dict(row)
