@@ -4,22 +4,27 @@ Mỗi người chấm **phần chung** trước (cả ba cùng chấm, ẩn nhã
 
 ## Cài lần đầu
 
-```bash
-pip install -r dataset/annotation_tool/requirements.txt
+1. Tải `gold_1000.jsonl` và `gold_1000_data.zip` từ Drive của nhóm về thư mục `Downloads`.
+2. Mở PowerShell trong thư mục repo rồi chạy:
+
+```powershell
+git switch main
+git pull
+python -m pip install -r dataset/annotation_tool/requirements.txt
+copy "$HOME\Downloads\gold_1000.jsonl" data\gold_1000\
+tar -xf "$HOME\Downloads\gold_1000_data.zip" -C data\gold_1000 media
+(Get-ChildItem data\gold_1000\media).Count
 ```
 
-Đặt dữ liệu vào `data/gold_1000/` (không commit vì bài crawl có số điện thoại):
+Dòng cuối phải ra 997. Ít hơn thì zip tải chưa đủ; ảnh/video nào thiếu thì bấm "Mở bài gốc" trong tool.
 
-| File | Bắt buộc | Nguồn |
-|---|---|---|
-| `gold_1000.jsonl` | Có | Một file duy nhất, mỗi dòng một bài: toàn văn, OCR, ASR và claim. Xin nhóm, hoặc tạo bằng `pack.py` |
-| `media/` | Không | Ảnh/video; thiếu thì bấm "Mở bài gốc" |
+Không commit hai file này vì bài crawl có số điện thoại. `gold_1000.jsonl` do `pack.py` tạo: mỗi dòng một bài, gồm toàn văn, OCR, ASR và claim.
 
 ## Gán nhãn
 
-```bash
+```powershell
 git pull --rebase
-streamlit run dataset/annotation_tool/app.py
+python -m streamlit run dataset/annotation_tool/app.py
 ```
 
 Chọn tên, chọn phần việc, gán rồi bấm **Lưu và sang bài kế**. Claim bị thiếu thì thêm ở bảng cuối trang; claim tách sai thì chọn "Không phải claim". Tiêu chí: [`docs/annotation_guideline.md`](../../docs/annotation_guideline.md).
