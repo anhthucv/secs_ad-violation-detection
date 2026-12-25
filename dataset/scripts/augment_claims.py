@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -22,7 +23,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from ai.stage3.claim_decomposer import _jaccard, _norm_tokens, decompose_claims  # noqa: E402
+from ai.stage3.claim_decomposer import (  # noqa: E402
+    _classify_claim, _jaccard, _norm_tokens, decompose_claims,
+)
 from ai.stage3.enrichment import run_asr_for_post  # noqa: E402
 from streaming.dictionary import file_payload, parse_snapshot  # noqa: E402
 from streaming.normalization import normalize  # noqa: E402
@@ -35,6 +38,15 @@ SKIP_SCOPES = {"NOT_AD", "OUT_OF_SCOPE"}
 CHUNK_CHARS = 1200
 CHUNK_OVERLAP_WORDS = 15
 MAX_CONSECUTIVE_ERRORS = 5
+
+_PROMO_RE = re.compile(
+    r"\b\d+\s*(?:k|đ|vnđ|đồng|nghìn|ngàn)\b|\bmua\s+\d+|\btặng\s+\d+|\bship\b|\b(?:giá|ưu đãi|khuyến mãi|voucher|combo)\b", re.I)
+# tuyên bố về lợi ích hoặc độ an toàn của sản phẩm mà bộ từ khóa của stage 3 không có
+_BENEFIT_RE = re.compile(
+    r"\b(?:giúp|hỗ trợ|cải thiện|chữa|trị|khỏi|ngăn|phòng|bổ (?:thận|gan|máu|não|khí|huyết)|tráng dương|thanh lọc|giải độc|đào thải|"
+    r"làm chậm|giảm ngay|tăng (?:cường|gấp|chất lượng)|gấp .{1,25}lần|hiệu quả|công dụng|tác dụng|an toàn|lành tính|thần dược|thần kỳ)\b", re.I)
+_HEALTH_FACT_RE = re.compile(
+    r"\b(?:dấu hiệu|biểu hiện|triệu chứng|nguyên nhân)\b|\bcó thể (?:dẫn đến|gây|gặp)\b|\bmỗi năm\b|\bđộ tuổi\b", re.I)
 
 
 def read_sheet(path: Path) -> tuple[list[str], dict[str, list[dict[str, str]]]]:
@@ -173,6 +185,31 @@ def new_claims(texts: dict[str, str], existing: list[str], snapshot: Any, vllm: 
             known.append(_norm_tokens(claim["claim_text"]))
     return kept
 
+_ORIGIN_RE = re.compile(r"\b(?:nhập khẩu|xuất xứ|không chứa)\b", re.I)
+RISKY_TYPES = ("medical_treatment", "efficacy_exaggeration", "authority_certification")
+
+
+def polish(claim: dict[str, Any]) -> dict[str, Any] | None:
+    """Bỏ giá bán, mô tả cảm quan, kiến thức bệnh học; gán lại claim_type vì vLLM hay chọn sai."""
+    text = claim["claim_text"]
+    claim_type = _classify_claim(text, claim["matched_phrase_ids"])
+    if _PROMO_RE.search(text) and claim_type not in RISKY_TYPES:
+        return None
+    if text.startswith(".") or len(text.split()) < 4:  # mảnh câu OCR
+        return None
+    benefit = _BENEFIT_RE.search(text)
+    if not benefit and (claim_type is None or _HEALTH_FACT_RE.search(text)):
+        return None
+    if claim_type == "ingredient_origin" and not (benefit or _ORIGIN_RE.search(text)):  # liệt kê thành phần
+        return None
+    return {**claim, "claim_type": claim_type or "general_health_claim"}
+
+
+def most_useful(claims: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """Giữ `limit` claim: loại dễ vi phạm trước, rồi lời nói trong video (sheet chưa có), rồi phần còn lại."""
+    ranked = sorted(claims, key=lambda c: (c["claim_type"] not in RISKY_TYPES, c["claim_source"] != "asr_text"))[:limit]
+    return [c for c in claims if any(c is kept for kept in ranked)]
+
 
 def sheet_rows(header: list[str], old_rows: list[dict[str, str]], claims: list[dict[str, Any]]) -> list[list[str]]:
     shared = {c: next((r[c] for r in old_rows if r.get(c)), "") for c in POST_COLUMNS}
@@ -231,7 +268,8 @@ def cmd_claims(args: argparse.Namespace) -> int:
         post = posts[pid]
         spoken = (asr.get(pid) or {}).get("asr_text") or post.get("transcript_text") or ""
         texts[pid] = {"post_text": post.get("post_text") or "", "ocr_text": post.get("ocr_text") or "", "asr_text": spoken}
-        keys[pid] = [bool(spoken), args.rule_only]  # có thêm ASR hoặc đổi chế độ thì tách lại bài đó
+        # có thêm ASR/OCR hoặc đổi chế độ thì tách lại bài đó
+        keys[pid] = hashlib.sha1(json.dumps([texts[pid], args.rule_only], sort_keys=True).encode()).hexdigest()
     cache = args.out_csv.with_suffix(".cache.jsonl")
     drop_partial_line(cache)
     done = read_jsonl(cache)
@@ -244,7 +282,9 @@ def cmd_claims(args: argparse.Namespace) -> int:
 
     errors = run_resumable(todo, work, cache, workers=1 if args.rule_only else args.workers)
     done = read_jsonl(cache)
-    selected = {pid: done[pid]["claims"] for pid in in_scope if pid in done}
+    raw = {pid: done[pid]["claims"] for pid in in_scope if pid in done}
+    clean = {pid: [kept for claim in claims if (kept := polish(claim))] for pid, claims in raw.items()}
+    selected = {pid: most_useful(claims, args.max_new) for pid, claims in clean.items()}
     with args.out_csv.open("w", encoding="utf-8-sig", newline="") as fout:
         writer = csv.writer(fout)
         writer.writerow(header)
@@ -253,6 +293,9 @@ def cmd_claims(args: argparse.Namespace) -> int:
     print(json.dumps({
         "existing_claims": sum(len(rows) for rows in sheet.values()),
         "new_claims": sum(map(len, selected.values())),
+        "posts_processed": len(selected),
+        "dropped_as_noise": sum(map(len, raw.values())) - sum(map(len, clean.values())),
+        "dropped_over_max_new": sum(map(len, clean.values())) - sum(map(len, selected.values())),
         "new_by_source": Counter(c["claim_source"] for claims in selected.values() for c in claims),
         "posts_with_new_claims": sum(bool(claims) for claims in selected.values()),
         "skipped_out_of_scope": len(posts) - len(in_scope),
@@ -281,6 +324,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             p.add_argument("--out-csv", required=True, type=Path)
             p.add_argument("--dictionary", type=Path, default=REPO_ROOT / "streaming/dictionaries/dictionary-v1.json")
+            p.add_argument("--max-new", type=int, default=5, help="Số claim mới tối đa mỗi bài")
             p.add_argument("--rule-only", action="store_true", help="Không gọi vLLM (sẽ không có claim từ ASR)")
             p.add_argument("--vllm-base-url", default="http://127.0.0.1:8000/v1")
             p.add_argument("--vllm-model", default="Qwen/Qwen2.5-7B-Instruct-AWQ")

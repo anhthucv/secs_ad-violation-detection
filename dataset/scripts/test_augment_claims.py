@@ -98,6 +98,26 @@ class AugmentClaimsTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertEqual(ac.read_jsonl(self.dir / "asr.jsonl")["p1"]["asr_text"], SPOKEN)
 
+    def test_polish_drops_noise_and_fixes_type(self):
+        def run(text):
+            return ac.polish({"claim_text": text, "claim_type": "compliance_disclaimer", "matched_phrase_ids": []})
+        for noise in ("Giá 139k cho 2 hộp 60 gói", "Mua 4 tặng 2", "Vị thanh mát, nhẹ dịu, không đắng",
+                      ".14mg loét dạ dày, tá tràng.", "Chiết xuất rễ mẫu đơn (Paeonia Albiflora Root Extract).",
+                      "Đau thắt lưng dữ dội có thể là dấu hiệu của bệnh thận.",
+                      "Nồng độ testosterone suy giảm một đến hai phần trăm mỗi năm"):
+            self.assertIsNone(run(noise), noise)
+        for claim in ("Hoàn toàn tự nhiên, an toàn cho gan thận", "Bổ thận, tráng dương, mạnh gân cốt.",
+                      "Nồng độ testosterone tự nhiên tăng gấp bốn phẩy bốn lần so với bình thường",
+                      "Giúp giảm triệu chứng của bệnh thận", "Mua 2 hộp chữa khỏi hẳn đau dạ dày"):
+            self.assertNotIn(run(claim)["claim_type"], ("compliance_disclaimer",), claim)
+
+    def test_most_useful_prefers_risky_then_spoken_claims(self):
+        def claim(kind, source):
+            return {"claim_type": kind, "claim_source": source}
+        plain, spoken = claim("general_health_claim", "post_text"), claim("general_health_claim", "asr_text")
+        risky = claim("medical_treatment", "ocr_text")
+        self.assertEqual(ac.most_useful([plain, spoken, risky], 2), [spoken, risky])
+
     def test_chunks_cover_long_unpunctuated_transcript(self):
         words = [f"từ{i}" for i in range(2000)]
         parts = ac.chunks(" ".join(words))
