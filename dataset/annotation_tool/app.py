@@ -34,12 +34,9 @@ WARNING_VI = {"yes": "Thiếu khuyến cáo", "no": "Có đủ khuyến cáo", "
 SOURCE_VI = {"post_text": "Bài viết", "ocr_text": "Chữ trong ảnh/video (OCR)", "asr_text": "Lời nói trong video (ASR)"}
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--sheet", type=Path, default=store.DATA_DIR / "gold_1000.csv")
+ap.add_argument("--data", type=Path, default=store.DATA_DIR / "gold_1000.jsonl", help="File do pack.py tạo")
 ap.add_argument("--annotations", type=Path, default=store.DATA_DIR / "annotations", help="Thư mục lưu nhãn, mỗi người một file")
 ap.add_argument("--assignments", type=Path, default=store.DATA_DIR / "assignments.json")
-ap.add_argument("--new-claims", type=Path, default=None, help="CSV do augment_claims.py xuất, nếu chưa dán vào sheet")
-ap.add_argument("--posts", type=Path, default=store.DATA_DIR / "posts_full.jsonl", help="JSONL bài viết đầy đủ; thiếu thì chỉ có bản xem trước")
-ap.add_argument("--asr-jsonl", type=Path, default=store.DATA_DIR / "asr_1000.jsonl")
 ap.add_argument("--media-dir", type=Path, default=store.DATA_DIR / "media", help="Thư mục chứa ảnh/video; không thấy file thì thử MinIO")
 args = ap.parse_args()
 
@@ -47,18 +44,8 @@ st.set_page_config(page_title="Gán nhãn claim", layout="wide")
 
 
 @st.cache_data
-def load_tasks(sheet, new_claims, mtimes):
-    return store.load_tasks(sheet, new_claims)
-
-
-@st.cache_data
-def load_texts(path, modified):
-    fields = ("post_text", "ocr_text", "transcript_text", "asr_text")
-    return {pid: {f: row.get(f) or "" for f in fields} for pid, row in read_jsonl(path).items()}
-
-
-def mtime(path):
-    return path.stat().st_mtime if path and path.is_file() else None
+def load_tasks(path, modified):
+    return read_jsonl(path)
 
 
 @st.cache_data(max_entries=20, show_spinner="Đang tải ảnh/video…")
@@ -83,12 +70,10 @@ def pick(options, value):
     return options.index(value) if value in options else None
 
 
-if not args.sheet.is_file():
-    st.error(f"Chưa có sheet: tải tab gold_1000_annotation dạng CSV rồi lưu vào {args.sheet}")
+if not args.data.is_file():
+    st.error(f"Chưa có dữ liệu: chép gold_1000.jsonl vào {args.data}")
     st.stop()
-tasks = load_tasks(args.sheet, args.new_claims, (mtime(args.sheet), mtime(args.new_claims)))
-posts = load_texts(args.posts, mtime(args.posts)) if args.posts.is_file() else {}
-asr = load_texts(args.asr_jsonl, mtime(args.asr_jsonl)) if args.asr_jsonl.is_file() else {}
+tasks = load_tasks(args.data, args.data.stat().st_mtime)
 
 side = st.sidebar
 annotator = side.selectbox("Người gán", store.ANNOTATORS, index=None, placeholder="Chọn tên của bạn")
@@ -144,18 +129,9 @@ left, right = st.columns([2, 3])
 
 with left, st.container(height=850):
     show_media(task["media_uri"], task["post_url"])
-    full = posts.get(pid, {})
-    if not full:
-        st.warning("Chưa có toàn văn, chỉ hiện bản xem trước. Mở bài gốc để đọc đủ trước khi gán.")
-    texts = {
-        "post_text": full.get("post_text") or task["post_text_preview"],
-        "ocr_text": full.get("ocr_text") or task["ocr_text_preview"],
-        "asr_text": asr.get(pid, {}).get("asr_text") or full.get("transcript_text") or "",
-    }
-    for source, text in texts.items():
-        shortened = source != "asr_text" and text and not full.get(source)
-        st.markdown(f"**{SOURCE_VI[source]}**" + (" — :orange[bản rút gọn, có thể bị cắt]" if shortened else ""))
-        st.text(text or "(không có)")
+    for source, name in SOURCE_VI.items():
+        st.markdown(f"**{name}**")
+        st.text(task[source] or "(không có)")
 
 with right, st.container(height=850), st.form(f"form-{annotator}-{pid}-{blind}", border=False):
     scope = st.radio("Phạm vi bài", store.SCOPES, index=pick(store.SCOPES, saved.get("post_scope") or task["post_scope"]),
