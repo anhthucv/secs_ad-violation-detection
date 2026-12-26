@@ -83,7 +83,7 @@ if not annotator:
 
 ranges = store.load_assignments(args.assignments)
 part = side.radio("Phần việc", ("shared", annotator), format_func=lambda p: "{} (bài {}–{})".format(
-    "Chấm chung, ẩn nhãn máy" if p == "shared" else "Phần riêng", *ranges[p]))
+    "Phần chung" if p == "shared" else "Phần riêng", *ranges[p]))
 low, high = ranges[part]
 blind = part == "shared"  # nhìn cùng một gợi ý thì Kappa cao giả tạo
 mine = store.load_annotations(args.annotations, annotator)
@@ -147,8 +147,6 @@ with right, st.container(height=850), st.form(f"form-{annotator}-{pid}-{blind}",
         with st.container(border=True):
             st.caption(f"{cid} · {SOURCE_VI.get(claim['claim_source'], claim['claim_source'])}")
             st.text(claim["claim_text"])
-            if machine:
-                st.caption(f"🤖 Máy gợi ý: **{LABEL_VI[machine['label']]}**")
             label = st.radio(f"Nhãn {cid}", store.LABELS, index=pick(store.LABELS, old.get("label")),
                              format_func=LABEL_VI.get, horizontal=True, label_visibility="collapsed", key=key)
             c1, c2 = st.columns(2)
