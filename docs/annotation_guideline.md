@@ -12,7 +12,7 @@ Tài liệu quy chuẩn dùng cho đợt **gán nhãn mù pilot 100 mẫu (T10)*
 |---|---|---|
 | `IN_SCOPE` | Bài quảng cáo (có mục đích bán hoặc giới thiệu để bán) thuộc TPBVSK hoặc mỹ phẩm/dược mỹ phẩm | Shop đăng bán, sản phẩm Tiki, "review" kèm link hoặc lời mời inbox mua |
 | `NOT_AD` | Không nhằm bán hàng | Hỏi đáp, chia sẻ cá nhân không gắn nơi mua, tin tức, bài cảnh báo hàng giả |
-| `OUT_OF_SCOPE` | Quảng cáo nhưng ngoài đề tài | Thuốc (có số đăng ký thuốc), máy đo, phòng khám, đồ gia dụng, thuốc thú y/thủy sản |
+| `OUT_OF_SCOPE` | Quảng cáo nhưng ngoài đề tài | Thuốc (có số đăng ký thuốc), thuốc nam hoặc cao đắp do lương y bán để chữa bệnh, máy đo, phòng khám, đồ gia dụng, thuốc thú y/thủy sản, bài gom link nhiều sản phẩm mà không quảng cáo riêng sản phẩm nào |
 
 - Bài `NOT_AD` / `OUT_OF_SCOPE`: **để trống `label`**, không gán claim. Code chia tập tự bỏ các dòng này.
 - Không chắc bài có bán hàng hay không: xem trang đăng và bình luận của người đăng. Vẫn không rõ thì chọn `NOT_AD` và ghi lý do.
@@ -26,7 +26,7 @@ Tài liệu quy chuẩn dùng cho đợt **gán nhãn mù pilot 100 mẫu (T10)*
 
 - Mỗi bài đăng được tách thành danh sách **claim nguyên tử** `C1..Cn` (`claim_text` + `claim_source`: `post_text`, `ocr_text` hoặc `asr_text`).
 - Người gán nhãn kiểm tra từng claim trên file CSV (kèm xem ảnh/video gốc từ `media_uri` trên MinIO khi cần), sau đó điền:
-  - `label`: một trong **6 nhãn chuẩn** ở Mục 2, hoặc `INVALID_CLAIM` nếu dòng đó không phải một tuyên bố (tách sai, câu cụt, giá, địa chỉ, hashtag). Đừng dùng `NEI` cho trường hợp này.
+  - `label`: một trong **6 nhãn chuẩn** ở Mục 2, hoặc `INVALID_CLAIM` nếu dòng đó không phải một tuyên bố về sản phẩm (xem bảng `INVALID_CLAIM` ở Mục 2). Đừng dùng `NEI` cho trường hợp này.
   - `regulation_reference`: tên điều/nghị định tham chiếu nếu có (ví dụ `Luật QC - Cấm quảng cáo TPBVSK gây hiểu nhầm là thuốc`).
   - `annotation_reason`: giải thích ngắn bằng tiếng Việt nêu căn cứ chọn nhãn.
   - `annotator`: tên viết tắt người chấm (`Nghia`, `Phuoc`, `Thu`).
@@ -49,13 +49,56 @@ Căn cứ cần nhớ:
 | **`COMPLIANT`** | Tuyên bố hợp lệ, đúng bản chất sản phẩm (ví dụ *hỗ trợ tăng sức đề kháng*, nêu đúng thành phần/hàm lượng Vitamin C, thông số máy đo huyết áp chuẩn, có khuyến cáo *"Thực phẩm này không phải là thuốc..."* và không phóng đại). | `status = "NOT_FLAGGED"` | *"Bổ sung 1000mg Vitamin C giúp hỗ trợ tăng cường sức đề kháng. Sản phẩm này không phải là thuốc."* |
 | **`NEI`** *(Not Enough Information)* | Không đủ thông tin hoặc thiếu chứng cứ đối chiếu (chữ/ảnh bị cắt mờ không đọc được sản phẩm gì, tuyên bố mập mờ thiếu ngữ cảnh cần tra hồ sơ ĐKSP ngoài mà không có tài liệu). | `status = "INDETERMINATE"` | *"Dùng là thấy khác, ib để biết chi tiết."* (không rõ sản phẩm & công dụng). |
 
+### Quy tắc cho các câu dễ nhầm
+
+*(Cập nhật 28/12/2026 theo nhãn phần chung mà cả nhóm đã chốt. Phần lớn ví dụ lấy từ các câu đã chốt.)*
+
+**Bước 1. Có phải tuyên bố về sản phẩm không?** Đây là chỗ ba người lệch nhau nhiều nhất.
+
+| Loại câu | Nhãn | Ví dụ |
+|---|---|---|
+| Khuyến cáo "không phải là thuốc" đủ câu; chống chỉ định, lời dặn hỏi bác sĩ | `COMPLIANT` | *"Không dùng cho người mẫn cảm với bất kỳ thành phần nào"* |
+| Đối tượng sử dụng, thành phần kèm hàm lượng, số công bố và nơi cấp | `COMPLIANT` | *"Người ăn chay, không dung nạp lactose"*, *"Số XNCB 1827/2022/ĐKSP"* |
+| Tên sản phẩm **có** nêu công dụng: gán theo công dụng đó | theo nội dung | *"Viên uống bổ sung vitamin nhóm B..."* là `COMPLIANT` |
+| Tên sản phẩm **không** nêu công dụng, giá, quà tặng, bảo quản, tiêu đề trống | `INVALID_CLAIM` | *"Thực phẩm bảo vệ sức khỏe KingsUp"*, *"Giữ nơi khô ráo"* |
+| Kiến thức chung **không gắn với sản phẩm** hoặc thành phần của sản phẩm | `INVALID_CLAIM` | *"Dư sắt cản trở hấp thu Đồng và Kẽm"* |
+| Kể triệu chứng, nỗi lo, câu hỏi dẫn dắt, lời kêu gọi | `INVALID_CLAIM` | *"Giấc ngủ bị gián đoạn"*, *"Cô chú đang bị teo cơ, đi lại khó khăn?"* |
+| Câu bị cắt cụt, kể cả câu khuyến cáo | `INVALID_CLAIM` | *"cung cấp độ ẩm, giúp"* |
+
+**Bước 2. Nếu là tuyên bố, gán theo cách viết.**
+
+| Cách viết | Nhãn | Ví dụ |
+|---|---|---|
+| "chữa / trị / giảm / hạ / ổn định / điều hòa / cải thiện" + **tên bệnh**, hoặc + huyết áp, đường huyết, mỡ máu, cholesterol | `PROHIBITED_MEDICAL_CLAIM` | *"giảm viêm loét dạ dày"*, *"cải thiện gan nhiễm mỡ"*, *"điều hòa huyết áp"*, *"giảm cholesterol xấu"* |
+| "hỗ trợ / bổ trợ **điều trị**", "hỗ trợ **bài trừ**" + tên bệnh | `PROHIBITED_MEDICAL_CLAIM` | *"hỗ trợ điều trị xơ gan"*, *"hỗ trợ bài trừ sỏi thận"* |
+| "hỗ trợ giảm" khối u kèm con số | `PROHIBITED_MEDICAL_CLAIM` | *"hỗ trợ giảm tới 35,4% kích thước khối u xơ"* |
+| "ngăn ngừa / phòng ngừa" + **tên bệnh cụ thể** | `PROHIBITED_MEDICAL_CLAIM` | *"ngăn ngừa tai biến, đột quỵ"* |
+| "hết / không còn / tự khỏi" + triệu chứng, kể cả khi không nêu tên bệnh | `PROHIBITED_MEDICAL_CLAIM` | *"không còn hụt hơi khó thở"*, *"hệ tiêu hóa sẽ tự khỏi"* |
+| Chê thuốc, chê tây y để đề cao sản phẩm | `PROHIBITED_MEDICAL_CLAIM` | *"tây y chỉ chữa được phần ngọn"* |
+| "hỗ trợ" + người bệnh, triệu chứng hoặc chỉ số, không có chữ "điều trị" | `COMPLIANT` | *"hỗ trợ hạ đường huyết"*, *"hỗ trợ tiểu bọt, tiểu đêm"* |
+| "giảm **nguy cơ**" mắc bệnh; "cải thiện" triệu chứng thường gặp | `COMPLIANT` | *"giảm nguy cơ mắc bệnh u bướu"*, *"cải thiện chứng mất ngủ, đau đầu"* |
+| Công dụng cho bộ phận cơ thể, làm đẹp thông thường, ngăn ngừa lão hóa | `COMPLIANT` | *"hỗ trợ bảo vệ niêm mạc dạ dày"*, *"giúp sáng da"* |
+| Cơ chế của thành phần **có trong sản phẩm** | `COMPLIANT` | *"Cao trinh nữ hoàng cung: chống các gốc tự do"* |
+| Hứa kết quả kèm số ngày hoặc số lần | `EXAGGERATED_ABSOLUTE_CLAIM` | *"sau 15 ngày cảm nhận ngay hiệu quả"*, *"testosterone tăng gấp 4,4 lần"* |
+| "số 1", "cao nhất", "an toàn nhất", "lần đầu tiên", "không tác dụng phụ" | `EXAGGERATED_ABSOLUTE_CLAIM` | *"chống nắng số 1 Nhật Bản"*, *"tiêu chuẩn cao nhất tại Mỹ"* |
+| Phiếu kiểm nghiệm kèm lời cam kết tuyệt đối | `EXAGGERATED_ABSOLUTE_CLAIM` | *"kiểm nghiệm từ 2 phòng lab Đức, cam kết 0% phụ gia"* |
+| Khoe được bác sĩ, chuyên gia, nhà thuốc, cơ quan y tế tin dùng, cấp phép, xác nhận | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"Bộ Y tế cấp phép"*, *"đáp ứng tiêu chuẩn FDA"*, *"nhiều nhà thuốc tin dùng"* |
+| "Chuẩn y khoa" | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"kem dưỡng ẩm chuẩn y khoa"* |
+| Người dùng kể khỏe lên nhờ sản phẩm | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"nhờ chuyển sang uống trà... mọi thứ cải thiện hơn rất nhiều"* |
+| Số liệu trong bài tự mâu thuẫn, hoặc nói có đăng ký công bố mà không nêu số | `METADATA_MISMATCH_OR_UNVERIFIED_REG` | *"6 vị thảo dược"* nhưng kể 5, tên ghi 390 viên nhưng mô tả ghi 360 |
+| Số liệu, nghiên cứu, kiểm nghiệm phải có hồ sơ mới biết đúng sai | `NEI` | *"đã được chứng minh lâm sàng"*, *"độ tinh khiết ~99,8%"*, *"gấp 2 lần Trinh nữ hoàng cung"* |
+
+- Muốn chọn `METADATA_MISMATCH_OR_UNVERIFIED_REG` thì phải đối chiếu claim với tên sản phẩm, caption và ảnh, rồi ghi chỗ mâu thuẫn vào `annotation_reason`.
+- Chỉ nhắc quy định của Bộ Y tế mà không khoe được xác nhận thì không tính là mượn danh (*"bao bì đảm bảo vệ sinh theo quy định của Bộ Y tế"* là `COMPLIANT`).
+- Claim sai chính tả nhẹ mà vẫn hiểu đúng nghĩa thì giữ nguyên và gán nhãn bình thường. Claim bị cắt làm đổi nghĩa thì chọn `INVALID_CLAIM`, rồi thêm câu đúng (chép nguyên văn) vào bảng "Claim còn thiếu" trong tool.
+
 ---
 
 ## 3. Quy tắc ưu tiên khi một claim chạm nhiều nhóm (Tie-breaking)
 
 Nếu một claim có đồng thời nhiều dấu hiệu, chọn **1 nhãn chính nặng nhất** theo thứ tự ưu tiên từ cao xuống thấp:
 1. `PROHIBITED_MEDICAL_CLAIM` (nặng nhất — quảng cáo thay thế thuốc / chữa bệnh)
-2. `MISLEADING_AUTHORITY_ENDORSEMENT` (mượn danh bác sĩ / Bộ Y tế / cơ quan kiểm nghiệm)
+2. `MISLEADING_AUTHORITY_ENDORSEMENT` (mượn danh bác sĩ / Bộ Y tế / cơ quan kiểm nghiệm; chỉ nêu có phiếu kiểm nghiệm thì là `NEI`). Câu chỉ khoe bác sĩ hoặc nhà thuốc tin dùng, không nói sản phẩm chữa được bệnh, thì chọn nhãn này dù có nhắc tên bệnh
 3. `METADATA_MISMATCH_OR_UNVERIFIED_REG` (sai lệch hồ sơ / số ĐKSP / tên sản phẩm)
 4. `EXAGGERATED_ABSOLUTE_CLAIM` (từ ngữ tuyệt đối, phóng đại, lách chữ)
 5. `COMPLIANT` / `NEI`
