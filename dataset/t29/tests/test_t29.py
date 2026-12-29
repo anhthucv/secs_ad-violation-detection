@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dataset.t29.embedding import DIMENSION, validate_vector
 from dataset.t29.job import deduplicate, read_inputs, run, scope_posts
-from dataset.t29.rules import content_key, parse_line, scope_result
+from dataset.t29.rules import content_key, media_refs, parse_line, scope_result
 from dataset.t29.verify import verify
 from streaming.job import local_session
 
@@ -38,12 +38,31 @@ class RuleTests(unittest.TestCase):
             ('{"post_text":"x"}', "invalid_post_id"),
             ('{"post_id":"id","post_text":42}', "invalid_post_text"),
             ('{"post_id":"id","media_path":[]}', "invalid_media_path"),
+            ('{"post_id":"id","media_path":["a.jpg",1]}', "invalid_media_path"),
+            ('{"post_id":"id","media_path":["a.jpg"," "]}', "invalid_media_path"),
         ]:
             with self.subTest(value=value):
                 self.assertEqual(parse_line(value, 0, "file", 1)["check_error"], expected)
         row = parse_line('\ufeff{"post_id":"tiki:1","platform":"tiki","label":0}', 0, "file", 1)
         self.assertEqual(row["label_json"], "0")
         self.assertEqual(json.loads(row["record_json"])["label"], 0)
+
+    def test_media_path_shapes(self):
+        paths = ["media/có.jpg", "https://example.invalid/v.mp4"]
+        for value, stored, refs in [
+            (None, None, None),
+            ("data\\media\\a.jpg", "data\\media\\a.jpg", [("data\\media\\a.jpg", False)]),
+            ("https://example.invalid/v.mp4", "https://example.invalid/v.mp4", [("https://example.invalid/v.mp4", False)]),
+            ("[a].jpg", "[a].jpg", [("[a].jpg", False)]),
+            (paths, json.dumps(paths, ensure_ascii=False), [(paths[0], False), (paths[1], True)]),
+        ]:
+            with self.subTest(value=value):
+                row = parse_line(json.dumps({"post_id": "tiki:1", "media_path": value}), 0, "file", 1)
+                self.assertIsNone(row["check_error"])
+                self.assertEqual(row["media_path"], stored)
+                self.assertEqual(json.loads(row["record_json"])["media_path"], value)
+                if refs:
+                    self.assertEqual(media_refs(row["media_path"]), refs)
 
     def test_scope_reasons(self):
         cases = [
@@ -186,6 +205,34 @@ class SparkBatchTests(unittest.TestCase):
             errors = self.spark.read.parquet(f"{output}/invalid_records")
             self.assertEqual(errors.first().line_number, 3)
             self.assertFalse((root / "run/posts").exists())
+
+    def test_media_lists_are_checked_path_by_path(self):
+        with tempfile.TemporaryDirectory(prefix="t29-list-") as tmp:
+            root = Path(tmp)
+            (root / "media").mkdir()
+            (root / "media/a.jpg").write_bytes(b"x")
+            url = "https://example.invalid/0988208550.mp4"
+            source = jsonl(root / "posts.jsonl", [
+                post("tiki:1", media_path=["media/a.jpg", url]),
+                post("tiki:2", media_path=["media/a.jpg", "media/only-duplicate.jpg"]),
+                post("tiki:3", "Viên uống bổ sung kẽm, đọc kỹ hướng dẫn trước khi dùng.", media_path="media\\a.jpg"),
+                post("tiki:4", "Viên uống bổ sung canxi, đọc kỹ hướng dẫn trước khi dùng.", media_path=None),
+            ])
+            with redirect_stdout(io.StringIO()):
+                summary = run(self.spark, inputs=[source], bases=[str(root)], references=[None], output=str(root / "run"),
+                              dataset_version="list-v1", preprocess_only=True, allow_missing_media=True)
+            self.assertEqual((summary["status"], json.loads(summary["decisions"])),
+                             ("preprocessed", {"duplicate": 1, "kept": 3}))
+            self.assertEqual(summary["duplicate_only_media"], 1)
+            manifest = {r.media_path: r.media_status for r in
+                        self.spark.read.parquet(str(root / "run/media_manifest")).collect()}
+            self.assertEqual(manifest, {"media/a.jpg": "present", url: "external", "media/only-duplicate.jpg": "missing"})
+            check = self.spark.read.parquet(str(root / "run/input_checks")).first()
+            self.assertEqual((check.invalid_rows, check.referenced_media, check.missing_media), (0, 3, 1))
+            stored = {r.post_id: r for r in self.spark.read.parquet(str(root / "run/posts")).collect()}
+            self.assertEqual(json.loads(stored["tiki:1"].media_path), ["media/a.jpg", url])
+            self.assertEqual(json.loads(stored["tiki:1"].record_json)["media_path"], ["media/a.jpg", url])
+            self.assertEqual((stored["tiki:3"].media_path, stored["tiki:4"].media_path), ("media\\a.jpg", None))
 
     def test_all_out_of_scope_can_produce_empty_ranked_dataframe(self):
         with tempfile.TemporaryDirectory(prefix="t29-empty-") as tmp:

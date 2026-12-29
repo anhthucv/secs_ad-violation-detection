@@ -35,6 +35,26 @@ def string_value(value):
     return json_value(value)
 
 
+def _is_path_list(value):
+    return isinstance(value, list) and bool(value) and all(isinstance(p, str) and p.strip() for p in value)
+
+
+def media_refs(value):
+    """Paths in a stored `media_path`, with True for a web URL.
+
+    The column holds one path, or a JSON array when the crawler gave a list. Only
+    list entries can be URLs: a single string keeps its original meaning.
+    """
+    if value.startswith("["):
+        try:
+            paths = json.loads(value)
+        except ValueError:
+            paths = None
+        if _is_path_list(paths):
+            return [(path, path.lower().startswith(("http://", "https://"))) for path in paths]
+    return [(value, False)]
+
+
 def source_of(platform):
     """Deduplication scope: all Facebook crawlers together, any other platform on its own."""
     if platform is None or not platform.strip():
@@ -87,7 +107,8 @@ def parse_line(line, input_index, source_file, line_number):
         result["check_error"] = "invalid_post_id"
     elif record.get("post_text") is not None and not isinstance(record["post_text"], str):
         result["check_error"] = "invalid_post_text"
-    elif record.get("media_path") is not None and not isinstance(record["media_path"], str):
+    elif record.get("media_path") is not None and not (
+            isinstance(record["media_path"], str) or _is_path_list(record["media_path"])):
         result["check_error"] = "invalid_media_path"
     elif record.get("platform") is not None and not isinstance(record["platform"], str):
         result["check_error"] = "invalid_platform"

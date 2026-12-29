@@ -14,7 +14,8 @@ from pyspark.sql import Window, functions as F, types as T
 from dataset.t29.embedding import check_model, embed_posts, model_version
 from dataset.t29.media import inspect_media
 from dataset.t29.rules import (
-    COUNT_FIELDS, ECOMMERCE_SOURCES, TEXT_FIELDS, UNKNOWN_SOURCE, anonymized_record, content_key, parse_line, scope_result,
+    COUNT_FIELDS, ECOMMERCE_SOURCES, TEXT_FIELDS, UNKNOWN_SOURCE, anonymized_record, content_key, media_refs,
+    parse_line, scope_result,
 )
 from streaming.job import local_session
 from streaming.s3a import configure_s3a, minio_settings, validate_output
@@ -197,7 +198,9 @@ def _counts(data):
 
 
 def duplicate_only_media(ranked):
-    with_media = ranked.where(F.col("media_path").isNotNull() & (F.col("media_path") != ""))
+    split = F.udf(lambda value: [path for path, _ in media_refs(value)], T.ArrayType(T.StringType()), useArrow=False)
+    with_media = (ranked.where(F.col("media_path").isNotNull() & (F.col("media_path") != ""))
+                  .select("source", "status", F.explode(split("media_path")).alias("media_path")))
     duplicates = with_media.where(F.col("status") == "duplicate").select("source", "media_path")
     kept = with_media.where(F.col("status") == "kept").select("source", "media_path")
     return duplicates.subtract(kept).count()

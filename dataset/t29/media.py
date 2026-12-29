@@ -5,6 +5,8 @@ from pathlib import Path
 
 from pyspark.sql import functions as F, types as T
 
+from dataset.t29.rules import media_refs
+
 MANIFEST_SCHEMA = "input_index int, media_path string, size long, media_status string"
 CHECK_SCHEMA = (
     "input_index int, source_file string, input_rows long, valid_rows long, invalid_rows long, "
@@ -67,6 +69,7 @@ def inspect_media(parsed, inputs, bases, references, *, allow_missing=False):
 
     Script 1 reports missing media without dropping posts. allow_missing keeps that
     report but lets the batch continue while the media files are not available yet.
+    Web URLs in a media list are reported as external: they are not local files.
     """
     spark = parsed.sparkSession
     totals = {row.input_index: row for row in parsed.groupBy("input_index").agg(
@@ -75,14 +78,21 @@ def inspect_media(parsed, inputs, bases, references, *, allow_missing=False):
         F.countDistinct(F.when(F.col("check_error").isNull(), F.col("post_id"))).alias("unique_ids"),
     ).collect()}
     wanted = {index: {} for index in range(len(inputs))}
+    external = {index: set() for index in range(len(inputs))}
     paths = parsed.where(
         F.col("check_error").isNull() & F.col("media_path").isNotNull()
         & ~F.col("media_path").isin("", "None")
-    ).select("input_index", F.replace("media_path", F.lit("\\"), F.lit("/")).alias("media_path")).distinct()
+    ).select("input_index", "media_path").distinct()
     for row in paths.toLocalIterator():
-        wanted[row.input_index][row.media_path] = _file_size(
-            spark, resolve_media(bases[row.input_index], row.media_path)
-        )
+        referenced = wanted[row.input_index]
+        for path, is_url in media_refs(row.media_path):
+            if is_url:
+                referenced[path] = None
+                external[row.input_index].add(path)
+                continue
+            path = path.replace("\\", "/")
+            if path not in referenced:
+                referenced[path] = _file_size(spark, resolve_media(bases[row.input_index], path))
 
     manifest_rows, check_rows = [], []
     for index, source in enumerate(inputs):
@@ -90,10 +100,11 @@ def inspect_media(parsed, inputs, bases, references, *, allow_missing=False):
         input_rows, valid, unique = (total.input_rows, total.valid_rows, total.unique_ids) if total else (0, 0, 0)
         referenced = wanted[index]
         on_disk = _media_on_disk(spark, bases[index])
-        missing = sum(size is None for size in referenced.values())
+        missing = sum(size is None and path not in external[index] for path, size in referenced.items())
         empty = sum(size == 0 for size in referenced.values())
         for path, size in sorted(referenced.items()):
-            status = "missing" if size is None else "empty" if size == 0 else "present"
+            status = ("external" if path in external[index] else "missing" if size is None
+                      else "empty" if size == 0 else "present")
             manifest_rows.append((index, path, size, status))
 
         compared = references[index] is not None
