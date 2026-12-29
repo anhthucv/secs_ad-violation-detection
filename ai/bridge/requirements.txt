@@ -1,0 +1,4 @@
+# Bridge Spark Parquet -> Stage 3 -> /predict -> backend. Stage 3 has its own ai/stage3/requirements.txt.
+pyarrow>=16,<25
+jsonschema>=4.18,<5
+rfc3339-validator>=0.1.4,<1
