@@ -1,61 +1,74 @@
 # Evaluation Harness (T26)
 
-Khung đánh giá chuẩn cho 4 cấu hình trên tập Gold `test.jsonl`:
-- `single_llm`: chỉ dùng vLLM `Qwen2.5-7B-Instruct-AWQ`.
-- `single_rag`: gọi FastAPI RAG (`mode=single_rag`, vector + BM25) + vLLM.
-- `dual_rag`: gọi FastAPI RAG (`mode=dual_rag`, Qdrant + Neo4j KG + BM25) + vLLM.
-- `cascade`: chạy **T19 PhoBERT ONNX CPU** trước (`p_flag < tau` chốt `COMPLIANT` với `0` token GPU) → ca nghi ngờ mới đẩy sang Tầng B (`T20` LangGraph + `T21` Guardrail).
+Khung đánh giá các baseline, phép ablation và hệ thống đầy đủ trên tập test của Gold.
 
----
+## 1. Các hệ thống
 
-## 1. Chạy ngay phần đã có (Single LLM + Cascade với Tier A)
+| `--systems` | Nội dung | Cần có |
+|---|---|---|
+| `phrase_filter` | B1: chỉ lọc cụm từ của Stage 2 | Không |
+| `post_phobert` | B2: PhoBERT đọc toàn văn bài đăng | `--post-tier-a-bundle` |
+| `single_llm` | B3: LLM đơn, không tra cứu | vLLM |
+| `single_rag`, `dual_rag` | RAG + LLM | vLLM, `--in-process` hoặc `--rag-url` |
+| `cascade` | Tầng A (PhoBERT ONNX) → Tầng B → Guardrail | như trên và `--tier-a-bundle` |
+
+Hậu tố cho ablation A1, dùng được với mọi hệ thống (riêng `post_phobert` chỉ có `_raw`):
+- `_post`: đưa cả bài vào như một claim, tức bỏ bước tách claim. Với hệ thống có LLM, bài bị cắt ở `--max-post-chars` ký tự để vừa `VLLM_MAX_MODEL_LEN=4096`.
+- `_raw`: bỏ bước chuẩn hóa văn bản của Stage 2.
+
+Ablation A2 (bỏ OCR/ASR) được tính sẵn từ kết quả đã lưu, không gọi thêm LLM.
+`dual_rag` hiện chỉ gồm BM25 trên luật và `kg_triples.json`; chưa có PubMed (T15, T17).
+
+## 2. Chia tập
 
 ```bash
-# 1. Đảm bảo vLLM server đang chạy (bash infra/server/start_vllm.sh)
-python -m eval.run_benchmark \
-  --gold data/pilot_100/splits_70_15_15/test.jsonl \
-  --systems single_llm cascade \
-  --tier-a-bundle /mnt/hdd2/trung/projects/new_users/Nghia/models/phobert-tier-a-v0.1.0 \
-  --out-dir eval/outputs_demo
+python dataset/scripts/split_claims_70_15_15.py \
+  --holdout-shared \
+  --holdout-split-ids <split_ids.json của pilot> \
+  --posts-jsonl data/gold_1000/gold_1000.jsonl
 ```
 
----
+- `--holdout-shared` giữ các bài nhiều người cùng gán nhãn ngoài train; `--holdout-split-ids` giữ dev/test cũ ngoài train.
+- `--posts-jsonl` ghi thêm `post_train.jsonl`, `post_dev.jsonl`, `post_test.jsonl` để train và chấm B2.
+- Chỉ dùng dev để chọn `tau` và chỉnh prompt. Tập test chỉ dùng để báo cáo.
 
-## 2. Chạy đầy đủ cả 4 hệ thống 1 lệnh (`--in-process`, chỉ cần vLLM Server)
+## 3. Chạy benchmark
 
 ```bash
 python -m eval.run_benchmark \
-  --gold data/pilot_100/splits_70_15_15/test.jsonl \
-  --systems single_llm single_rag dual_rag cascade \
+  --systems phrase_filter single_llm single_rag dual_rag cascade cascade_post \
   --in-process \
-  --tier-a-bundle /mnt/hdd2/trung/projects/new_users/Nghia/models/phobert-tier-a-v0.1.0 \
+  --tier-a-bundle <thư mục bundle T19> \
+  --citation-sample 100 \
   --out-dir eval/outputs_full
 ```
 
-Hoặc chạy qua các HTTP service tách rời (`T17` + `T20/T21`):
+- Chạy bị ngắt thì chạy lại đúng lệnh đó: phần đã xong được giữ, câu bị lỗi được gọi lại.
+- Đổi model, dữ liệu hoặc commit thì phải dùng `--out-dir` khác; script từ chối trộn hai cấu hình.
+- Gộp nhiều lần chạy thành một bảng: `--merge-predictions tên=đường_dẫn ...`.
+
+Kết quả trong `--out-dir`:
+- `benchmark_table.md`, `summary.json`: chỉ số theo claim, theo bài, Tầng A, trích dẫn, độ trễ.
+- `comparisons.json`: kiểm định McNemar cho từng cặp hệ thống.
+- `error_analysis.md`: lỗi theo nhãn, nguồn claim, nền tảng.
+- `citation_sample.csv`: các cặp claim và đoạn trích để chấm tay cột `verdict` (ủng hộ, bác bỏ, không liên quan).
+- `run_meta.json`: commit, model, `tau`, mã băm dữ liệu, GPU.
+
+`error_analysis.md` và `citation_sample.csv` có nội dung bài đăng (có thể chứa số điện thoại), không commit.
+
+## 4. Cách đọc chỉ số
+
+- **Violation**: bốn nhãn vi phạm so với phần còn lại; NEI không tính là vi phạm. **Flagged+NEI**: mục tiêu của Tầng A, NEI cũng phải chuyển lên Tầng B.
+- Lệnh gọi lỗi bị loại khỏi mọi chỉ số chất lượng và báo riêng ở đầu bảng.
+- Khoảng tin cậy 95% lấy mẫu lại theo bài, vì các claim trong một bài không độc lập. Cũng vì lý do đó, nên ưu tiên McNemar mức bài khi kết luận.
+- Độ đúng trích dẫn đo trên trích dẫn model tự viết; sau guardrail, con số này gần 100% theo thiết kế.
+- `cascade` chỉ có tổng token, chưa tách token vào và ra, vì `TierBAgent` chưa trả về.
+
+## 5. Đo tải và VRAM
+
 ```bash
-python -m eval.run_benchmark \
-  --gold data/pilot_100/splits_70_15_15/test.jsonl \
-  --systems single_llm single_rag dual_rag cascade \
-  --rag-url http://127.0.0.1:8010/query \
-  --guardrail-url http://127.0.0.1:8020/predict \
-  --tier-a-bundle /mnt/hdd2/trung/projects/new_users/Nghia/models/phobert-tier-a-v0.1.0 \
-  --out-dir eval/outputs_full
+python -m eval.bench_system --system cascade --in-process --tier-a-bundle <bundle> \
+  --limit 200 --concurrency 1 4 8 --gpu-index 0 --out eval/outputs_full/bench_cascade.json
 ```
 
-Hoặc chấm tổng hợp lại nhiều file kết quả rời:
-```bash
-python -m eval.run_benchmark \
-  --gold data/pilot_100/splits_70_15_15/test.jsonl \
-  --merge-predictions \
-    single_llm=eval/outputs/predictions_single_llm.jsonl \
-    single_rag=eval/outputs/predictions_single_rag.jsonl \
-    dual_rag=eval/outputs/predictions_dual_rag.jsonl \
-    cascade=eval/outputs/predictions_cascade.jsonl \
-  --out-dir eval/outputs_merged
-```
-
-Đầu ra tự sinh tại `--out-dir`:
-- `benchmark_table.md`: bảng so sánh Recall, Binary F1, 6-class Macro-F1, Faithfulness, Latency, Token & % GPU savings.
-- `error_analysis.md`: liệt kê chi tiết False Negatives, False Positives, sai trích dẫn.
-- `summary.json` & `predictions_<system>.jsonl`.
+vLLM giữ sẵn VRAM theo `VLLM_GPU_MEMORY_UTILIZATION`, nên `gpu_peak_mb` là mức chiếm dụng của cấu hình, không phải mức tối thiểu model cần. Số này gồm cả tiến trình của người khác trên cùng GPU.

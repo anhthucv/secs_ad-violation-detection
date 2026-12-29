@@ -1,17 +1,23 @@
-"""Plug-in evaluation runners for Single LLM, Single RAG, Dual-RAG, and Cascade (T19+T20+T21)."""
+"""Plug-in evaluation runners: phrase filter, whole-post PhoBERT, Single LLM, Single RAG, Dual-RAG, and Cascade."""
 
 from __future__ import annotations
 
 import json
-import re
+import threading
 import time
-from dataclasses import asdict
-from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 from urllib.request import Request, urlopen
 
 from ai.stage3.claim_decomposer import _parse_json_content
-from eval.schema import LABELS_6, Citation, EvalPrediction, RetrievedContext, normalize_6class_label
+from eval.schema import (
+    ERROR_LABEL,
+    FLAGGED_LABEL,
+    LABELS_6,
+    Citation,
+    EvalPrediction,
+    RetrievedContext,
+    normalize_6class_label,
+)
 
 PRED_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -64,7 +70,8 @@ def _call_vllm_classify(
     api_key: str,
     contexts: list[RetrievedContext] | None = None,
     timeout: float = 60.0,
-) -> tuple[str, str, list[Citation], int, float]:
+) -> dict[str, Any]:
+    """Return the `EvalPrediction` fields the LLM call fills in."""
     ctx_block = ""
     if contexts:
         formatted = "\n".join(f"[{c.doc_id}] ({c.source}): {c.text}" for c in contexts)
@@ -100,16 +107,29 @@ def _call_vllm_classify(
     content = body["choices"][0]["message"]["content"]
     parsed = _parse_json_content(content)
 
-    pred_label = normalize_6class_label(parsed.get("pred_label"))
-    reason = str(parsed.get("reason") or "").strip()
-    citations = [
+    pred_label = normalize_6class_label(parsed.get("pred_label"), strict=True)
+    usage = body.get("usage") or {}
+    prompt_tokens = int(usage.get("prompt_tokens") or 0)
+    completion_tokens = int(usage.get("completion_tokens") or 0)
+    return {
+        "pred_label": pred_label,
+        "pred_binary": int(pred_label != "COMPLIANT"),
+        "reason": str(parsed.get("reason") or "").strip(),
+        "citations": _citations(parsed.get("citations")),
+        "total_tokens": int(usage.get("total_tokens") or prompt_tokens + completion_tokens),
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "latency_ms": latency_ms,
+        "stage_ms": {"llm": latency_ms},
+    }
+
+
+def _citations(items: Any) -> list[Citation]:
+    return [
         Citation(doc_id=str(c.get("doc_id") or ""), quote=str(c.get("quote") or ""))
-        for c in (parsed.get("citations") or [])
+        for c in (items or [])
         if isinstance(c, dict) and c.get("doc_id")
     ]
-    usage = body.get("usage") or {}
-    total_tokens = int(usage.get("total_tokens") or (int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)))
-    return pred_label, reason, citations, total_tokens, latency_ms
 
 
 def _query_rag_service(rag_url: str, claim_text: str, *, mode: str, top_k: int = 5, timeout: float = 30.0) -> tuple[list[RetrievedContext], float]:
@@ -133,11 +153,75 @@ def _query_rag_service(rag_url: str, claim_text: str, *, mode: str, top_k: int =
 class BaseSystemRunner:
     name: str = "base"
 
-    def predict_one(self, row: dict[str, Any]) -> EvalPrediction:
+    def _predict(self, row: dict[str, Any]) -> EvalPrediction:
         raise NotImplementedError
 
-    def predict_all(self, rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [asdict(self.predict_one(row)) for row in rows]
+    def _result(self, row: dict[str, Any], **fields: Any) -> EvalPrediction:
+        return EvalPrediction(
+            post_id=str(row["post_id"]), claim_id=str(row["claim_id"]), system_name=self.name, **fields
+        )
+
+    def _error(self, row: dict[str, Any], exc: Exception, **fields: Any) -> EvalPrediction:
+        return self._result(
+            row, pred_label=ERROR_LABEL, pred_binary=None, error=f"{type(exc).__name__}: {exc}", **fields
+        )
+
+    def predict_one(self, row: dict[str, Any]) -> EvalPrediction:
+        try:
+            return self._predict(row)
+        except Exception as exc:  # one failed call must not stop the run; metrics exclude it
+            return self._error(row, exc)
+
+
+class PhraseFilterRunner(BaseSystemRunner):
+    """B1: Stage 2 phrase dictionary alone. Any phrase outside the `compliance` group flags the text."""
+
+    name = "phrase_filter"
+
+    def __init__(self, phrases: list[dict[str, Any]]) -> None:
+        from streaming.phrases import compile_phrases
+
+        self.patterns = compile_phrases([p for p in phrases if p.get("group") != "compliance"])
+
+    def _predict(self, row: dict[str, Any]) -> EvalPrediction:
+        from streaming.phrases import match_phrases
+
+        t0 = time.perf_counter()
+        hits = sorted({m["phrase_id"] for m in match_phrases(row["claim_text"], self.patterns)})
+        return self._result(
+            row,
+            pred_label=FLAGGED_LABEL if hits else "COMPLIANT",
+            pred_binary=int(bool(hits)),
+            reason=", ".join(hits),
+            latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+            escalated_to_tier_b=False,
+            binary_only=True,
+        )
+
+
+class PostPhoBERTRunner(BaseSystemRunner):
+    """B2: PhoBERT trained on whole posts (`post_train.jsonl`), no claim decomposition and no Tier B."""
+
+    name = "post_phobert"
+
+    def __init__(self, classifier: Any) -> None:
+        self.classifier = classifier
+
+    def _predict(self, row: dict[str, Any]) -> EvalPrediction:
+        t0 = time.perf_counter()
+        res = self.classifier.predict_batch([row])[0]
+        flagged = res["decision"] != "COMPLIANT"
+        ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return self._result(
+            row,
+            pred_label=FLAGGED_LABEL if flagged else "COMPLIANT",
+            pred_binary=int(flagged),
+            latency_ms=ms,
+            stage_ms={"tier_a": ms},
+            escalated_to_tier_b=False,
+            tier_a_p_flag=float(res["p_flag"]),
+            binary_only=True,
+        )
 
 
 class SingleLLMRunner(BaseSystemRunner):
@@ -149,37 +233,14 @@ class SingleLLMRunner(BaseSystemRunner):
         self.vllm_api_key = vllm_api_key
         self.timeout = timeout
 
-    def predict_one(self, row: dict[str, Any]) -> EvalPrediction:
-        try:
-            lbl, reason, citations, tokens, lat_ms = _call_vllm_classify(
-                row,
-                base_url=self.vllm_base_url,
-                model_name=self.vllm_model,
-                api_key=self.vllm_api_key,
-                contexts=None,
-                timeout=self.timeout,
-            )
-            return EvalPrediction(
-                post_id=str(row["post_id"]),
-                claim_id=str(row["claim_id"]),
-                system_name=self.name,
-                pred_label=lbl,
-                pred_binary=0 if lbl == "COMPLIANT" else 1,
-                reason=reason,
-                citations=citations,
-                latency_ms=round(lat_ms, 2),
-                total_tokens=tokens,
-                escalated_to_tier_b=True,
-            )
-        except Exception as exc:
-            return EvalPrediction(
-                post_id=str(row["post_id"]),
-                claim_id=str(row["claim_id"]),
-                system_name=self.name,
-                pred_label="NEI",
-                pred_binary=1,
-                error=f"{type(exc).__name__}: {exc}",
-            )
+    def _predict(self, row: dict[str, Any]) -> EvalPrediction:
+        return self._result(row, **_call_vllm_classify(
+            row,
+            base_url=self.vllm_base_url,
+            model_name=self.vllm_model,
+            api_key=self.vllm_api_key,
+            timeout=self.timeout,
+        ))
 
 
 class RagLLMRunner(BaseSystemRunner):
@@ -195,6 +256,8 @@ class RagLLMRunner(BaseSystemRunner):
         top_k: int = 5,
         timeout: float = 60.0,
     ) -> None:
+        if local_retriever is None and not rag_url:
+            raise ValueError(f"Provide either rag_url or local_retriever for {mode}")
         self.name = mode
         self.mode = mode
         self.rag_url = rag_url
@@ -205,60 +268,47 @@ class RagLLMRunner(BaseSystemRunner):
         self.top_k = top_k
         self.timeout = timeout
 
-    def predict_one(self, row: dict[str, Any]) -> EvalPrediction:
-        try:
-            if self.local_retriever is not None:
-                from ai.rag.service import infer_product_scope
+    def _predict(self, row: dict[str, Any]) -> EvalPrediction:
+        if self.local_retriever is not None:
+            from ai.rag.service import infer_product_scope
 
-                t0 = time.perf_counter()
-                res = self.local_retriever.retrieve(
-                    row["claim_text"],
-                    mode=self.mode,
-                    product_scope=infer_product_scope(row),
-                    top_k=self.top_k,
-                )
-                rag_ms = (time.perf_counter() - t0) * 1000.0
-                contexts = [
-                    RetrievedContext(doc_id=ev["doc_id"], text=ev["text"], source=ev["source"])
-                    for ev in res["evidences"]
-                ]
-            elif self.rag_url:
-                contexts, rag_ms = _query_rag_service(
-                    self.rag_url, row["claim_text"], mode=self.mode, top_k=self.top_k, timeout=self.timeout
-                )
-            else:
-                raise ValueError(f"Provide either rag_url or local_retriever for {self.mode}")
+            t0 = time.perf_counter()
+            res = self.local_retriever.retrieve(
+                row["claim_text"], mode=self.mode, product_scope=infer_product_scope(row), top_k=self.top_k
+            )
+            rag_ms = (time.perf_counter() - t0) * 1000.0
+            contexts = [
+                RetrievedContext(doc_id=ev["doc_id"], text=ev["text"], source=ev["source"]) for ev in res["evidences"]
+            ]
+        else:
+            contexts, rag_ms = _query_rag_service(
+                self.rag_url, row["claim_text"], mode=self.mode, top_k=self.top_k, timeout=self.timeout
+            )
+        fields = _call_vllm_classify(
+            row,
+            base_url=self.vllm_base_url,
+            model_name=self.vllm_model,
+            api_key=self.vllm_api_key,
+            contexts=contexts,
+            timeout=self.timeout,
+        )
+        fields["stage_ms"]["rag"] = rag_ms
+        fields["latency_ms"] += rag_ms
+        return self._result(row, retrieved_contexts=contexts, **fields)
 
-            lbl, reason, citations, tokens, llm_ms = _call_vllm_classify(
-                row,
-                base_url=self.vllm_base_url,
-                model_name=self.vllm_model,
-                api_key=self.vllm_api_key,
-                contexts=contexts,
-                timeout=self.timeout,
-            )
-            return EvalPrediction(
-                post_id=str(row["post_id"]),
-                claim_id=str(row["claim_id"]),
-                system_name=self.name,
-                pred_label=lbl,
-                pred_binary=0 if lbl == "COMPLIANT" else 1,
-                reason=reason,
-                citations=citations,
-                retrieved_contexts=contexts,
-                latency_ms=round(rag_ms + llm_ms, 2),
-                total_tokens=tokens,
-                escalated_to_tier_b=True,
-            )
-        except Exception as exc:
-            return EvalPrediction(
-                post_id=str(row["post_id"]),
-                claim_id=str(row["claim_id"]),
-                system_name=self.name,
-                pred_label="NEI",
-                pred_binary=1,
-                error=f"{type(exc).__name__}: {exc}",
-            )
+
+class _TimedRetriever:
+    """Times retrieval inside `TierBAgent`, which only reports its total latency."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.last = threading.local()  # bench_system calls one runner from many threads
+
+    def retrieve(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        res = self.inner.retrieve(*args, **kwargs)
+        self.last.ms = (time.perf_counter() - t0) * 1000.0
+        return res
 
 
 class CascadeRunner(BaseSystemRunner):
@@ -280,16 +330,19 @@ class CascadeRunner(BaseSystemRunner):
         timeout: float = 60.0,
     ) -> None:
         self.tier_a = tier_a_classifier
+        self.tier_a_lock = threading.Lock()  # the VnCoreNLP segmenter is one shared JVM object
         self.guardrail_url = guardrail_url
         self.timeout = timeout
         self.tier_b_agent: Any = None
         self.fallback_runner: BaseSystemRunner | None = None
         if not guardrail_url:
             if in_process or local_retriever is not None:
+                from ai.rag.hybrid_retriever import HybridLegalRetriever
                 from ai.stage5.tier_b_agent import TierBAgent
 
+                self.retriever = _TimedRetriever(local_retriever or HybridLegalRetriever())
                 self.tier_b_agent = TierBAgent(
-                    retriever=local_retriever,
+                    retriever=self.retriever,
                     vllm_base_url=vllm_base_url,
                     vllm_model=vllm_model,
                     vllm_api_key=vllm_api_key,
@@ -312,110 +365,71 @@ class CascadeRunner(BaseSystemRunner):
                     timeout=timeout,
                 )
 
-    def predict_one(self, row: dict[str, Any]) -> EvalPrediction:
-        t0 = time.perf_counter()
-        tier_a_res = self.tier_a.predict_batch([row])[0]
+    def _predict(self, row: dict[str, Any]) -> EvalPrediction:
+        t0 = time.perf_counter()  # includes the wait for the lock, as a real request would
+        with self.tier_a_lock:
+            tier_a_res = self.tier_a.predict_batch([row])[0]
+        tier_a_ms = (time.perf_counter() - t0) * 1000.0
         p_flag = float(tier_a_res["p_flag"])
-        tier_a_ms = float(tier_a_res.get("latency_ms") or ((time.perf_counter() - t0) * 1000.0))
 
         if tier_a_res["decision"] == "COMPLIANT":
-            return EvalPrediction(
-                post_id=str(row["post_id"]),
-                claim_id=str(row["claim_id"]),
-                system_name=self.name,
+            return self._result(
+                row,
                 pred_label="COMPLIANT",
                 pred_binary=0,
                 reason=f"Tier-A CPU ONNX cleared (p_flag={p_flag:.4f} < tau={tier_a_res['threshold_tau']})",
                 latency_ms=round(tier_a_ms, 2),
-                total_tokens=0,
+                stage_ms={"tier_a": tier_a_ms},
                 escalated_to_tier_b=False,
                 tier_a_p_flag=p_flag,
             )
 
+        try:
+            if self.fallback_runner is not None:
+                pred = self.fallback_runner._predict(row)
+                pred.system_name = self.name
+            else:
+                pred = self._tier_b(row)
+        except Exception as exc:
+            return self._error(row, exc, tier_a_p_flag=p_flag)
+        pred.latency_ms = round(tier_a_ms + pred.latency_ms, 2)
+        pred.stage_ms["tier_a"] = tier_a_ms
+        pred.tier_a_p_flag = p_flag
+        return pred
+
+    def _tier_b(self, row: dict[str, Any]) -> EvalPrediction:
+        t0 = time.perf_counter()
         if self.tier_b_agent is not None:
-            try:
-                from ai.stage6.guardrail import verify_and_guardrail
+            from ai.stage6.guardrail import verify_and_guardrail
 
-                raw_b = self.tier_b_agent.evaluate_claim(row)
-                guarded = verify_and_guardrail(raw_b)
-                return EvalPrediction(
-                    post_id=str(row["post_id"]),
-                    claim_id=str(row["claim_id"]),
-                    system_name=self.name,
-                    pred_label=guarded["pred_label"],
-                    pred_binary=0 if guarded["pred_label"] == "COMPLIANT" else 1,
-                    reason=str(guarded.get("reason") or ""),
-                    citations=[
-                        Citation(doc_id=str(c["doc_id"]), quote=str(c["quote"]))
-                        for c in (guarded.get("verified_citations") or guarded.get("citations") or [])
-                    ],
-                    retrieved_contexts=[
-                        RetrievedContext(doc_id=str(c["doc_id"]), text=str(c["text"]), source=str(c.get("source") or "dual_rag"))
-                        for c in (guarded.get("retrieved_contexts") or [])
-                    ],
-                    latency_ms=round(tier_a_ms + float(guarded.get("latency_ms") or 0.0), 2),
-                    total_tokens=int(guarded.get("total_tokens") or 0),
-                    escalated_to_tier_b=True,
-                    tier_a_p_flag=p_flag,
+            raw = self.tier_b_agent.evaluate_claim(row)
+            t1 = time.perf_counter()
+            res = verify_and_guardrail(raw)
+            t2 = time.perf_counter()
+            rag_ms = self.retriever.last.ms
+            stage_ms = {"rag": rag_ms, "llm": (t1 - t0) * 1000.0 - rag_ms, "guardrail": (t2 - t1) * 1000.0}
+        else:
+            res = _post_json(self.guardrail_url, row, timeout=self.timeout)
+            stage_ms = {"tier_b_http": (time.perf_counter() - t0) * 1000.0}
+        label = normalize_6class_label(res.get("pred_label") or res.get("decision_label"), strict=True)
+        raw_citations = _citations(res.get("citations"))
+        verified = res.get("verified_citations")
+        return self._result(
+            row,
+            pred_label=label,
+            pred_binary=int(label != "COMPLIANT"),
+            reason=str(res.get("reason") or ""),
+            citations=raw_citations if verified is None else _citations(verified),
+            raw_citations=raw_citations,
+            original_pred_label=res.get("original_pred_label"),
+            retrieved_contexts=[
+                RetrievedContext(
+                    doc_id=str(c.get("doc_id") or ""), text=str(c.get("text") or ""), source=str(c.get("source") or "dual_rag")
                 )
-            except Exception as exc:
-                return EvalPrediction(
-                    post_id=str(row["post_id"]),
-                    claim_id=str(row["claim_id"]),
-                    system_name=self.name,
-                    pred_label="NEI",
-                    pred_binary=1,
-                    escalated_to_tier_b=True,
-                    tier_a_p_flag=p_flag,
-                    error=f"{type(exc).__name__}: {exc}",
-                )
-
-        if self.guardrail_url:
-            try:
-                t1 = time.perf_counter()
-                resp = _post_json(self.guardrail_url, row, timeout=self.timeout)
-                tier_b_ms = (time.perf_counter() - t1) * 1000.0
-                lbl = normalize_6class_label(resp.get("pred_label") or resp.get("decision_label"))
-                contexts = [
-                    RetrievedContext(doc_id=str(c.get("doc_id") or ""), text=str(c.get("text") or ""))
-                    for c in (resp.get("retrieved_contexts") or [])
-                    if isinstance(c, dict)
-                ]
-                citations = [
-                    Citation(doc_id=str(c.get("doc_id") or ""), quote=str(c.get("quote") or ""))
-                    for c in (resp.get("citations") or [])
-                    if isinstance(c, dict) and c.get("doc_id")
-                ]
-                return EvalPrediction(
-                    post_id=str(row["post_id"]),
-                    claim_id=str(row["claim_id"]),
-                    system_name=self.name,
-                    pred_label=lbl,
-                    pred_binary=0 if lbl == "COMPLIANT" else 1,
-                    reason=str(resp.get("reason") or ""),
-                    citations=citations,
-                    retrieved_contexts=contexts,
-                    latency_ms=round(tier_a_ms + tier_b_ms, 2),
-                    total_tokens=int(resp.get("total_tokens") or 0),
-                    escalated_to_tier_b=True,
-                    tier_a_p_flag=p_flag,
-                )
-            except Exception as exc:
-                return EvalPrediction(
-                    post_id=str(row["post_id"]),
-                    claim_id=str(row["claim_id"]),
-                    system_name=self.name,
-                    pred_label="NEI",
-                    pred_binary=1,
-                    escalated_to_tier_b=True,
-                    tier_a_p_flag=p_flag,
-                    error=f"{type(exc).__name__}: {exc}",
-                )
-
-        assert self.fallback_runner is not None
-        sub = self.fallback_runner.predict_one(row)
-        sub.system_name = self.name
-        sub.latency_ms = round(tier_a_ms + sub.latency_ms, 2)
-        sub.escalated_to_tier_b = True
-        sub.tier_a_p_flag = p_flag
-        return sub
+                for c in (res.get("retrieved_contexts") or [])
+                if isinstance(c, dict)
+            ],
+            latency_ms=sum(stage_ms.values()),
+            stage_ms=stage_ms,
+            total_tokens=int(res.get("total_tokens") or 0),
+        )
