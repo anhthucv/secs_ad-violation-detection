@@ -108,6 +108,24 @@ def _score_assignment(
     return score
 
 
+def _post_rows(posts: list[dict[str, Any]], texts: dict[str, str]) -> list[dict[str, Any]]:
+    """One row per post: full text, labelled with its most frequent violation, else COMPLIANT."""
+    out = []
+    for p in posts:
+        violations = Counter({k: n for k, n in p["label_counts"].items() if k not in ("COMPLIANT", "NEI")})
+        label = min(violations, key=lambda k: (-violations[k], k)) if violations else "COMPLIANT"
+        first = p["rows"][0]
+        out.append({
+            **{k: first.get(k) for k in ("sample_no", "post_id", "platform", "product_category", "domain")},
+            "claim_id": "POST",
+            "claim_source": "full_post",
+            "claim_text": texts[p["post_id"]],
+            "label": label,
+            "binary_label_id": _binary_label(label)[1],
+        })
+    return out
+
+
 def split_claims_dataset(
     *,
     input_csv: Path,
@@ -115,8 +133,15 @@ def split_claims_dataset(
     ratios: tuple[float, float, float] = DEFAULT_RATIOS,
     seed: int = 42,
     trials: int = 1200,
+    holdout_ids: set[str] | None = None,
+    holdout_shared: bool = False,
+    posts_jsonl: Path | None = None,
 ) -> dict[str, Any]:
-    """Split labeled claims into `train`, `dev`, `test` grouped strictly by `post_id`."""
+    """Split labeled claims into `train`, `dev`, `test` grouped strictly by `post_id`.
+
+    `holdout_ids` and, with `holdout_shared`, posts labeled by several annotators never enter `train`.
+    `posts_jsonl` (full post texts) also writes `post_<split>.jsonl` with one row per post.
+    """
     if not input_csv.is_file():
         raise FileNotFoundError(f"Input CSV not found: {input_csv}")
     if len(ratios) != 3 or any(r <= 0 for r in ratios):
@@ -167,10 +192,31 @@ def split_claims_dataset(
     fb_posts = sorted((p for p in posts_map.values() if p["platform_group"] == "facebook"), key=lambda x: x["post_id"])
     tiki_posts = sorted((p for p in posts_map.values() if p["platform_group"] == "tiki"), key=lambda x: x["post_id"])
 
+    holdout = set(holdout_ids or ()) & posts_map.keys()
+    if holdout_shared:
+        holdout |= {r["post_id"] for r in rows if "," in (r.get("annotator") or "")}
+
+    post_texts: dict[str, str] = {}
+    if posts_jsonl:
+        with posts_jsonl.open("r", encoding="utf-8-sig") as fposts:
+            for line in fposts:
+                if line.strip():
+                    t = json.loads(line)
+                    post_texts[t["post_id"]] = "\n".join(t[k] for k in ("post_text", "ocr_text", "asr_text") if t.get(k))
+        missing = [pid for pid in posts_map if not post_texts.get(pid)]
+        if missing:
+            raise ValueError(f"{len(missing)} posts have no text in {posts_jsonl}, e.g. {missing[:3]}")
+
     total_posts = len(posts_map)
     total_claims = len(rows)
     split_totals = _apportion_counts(total_posts, ratios)
     quotas = _apportion_platform_quotas(len(fb_posts), len(tiki_posts), split_totals, ratios)
+
+    for group, plat in ((fb_posts, "facebook"), (tiki_posts, "tiki")):
+        held = sum(p["post_id"] in holdout for p in group)
+        room = quotas["dev"][plat] + quotas["test"][plat]
+        if held > room:
+            raise ValueError(f"{held} {plat} holdout posts do not fit in dev+test ({room} posts)")
 
     rng = random.Random(seed)
     best_score = float("inf")
@@ -181,6 +227,13 @@ def split_claims_dataset(
         tk_shuf = list(tiki_posts)
         rng.shuffle(fb_shuf)
         rng.shuffle(tk_shuf)
+        if holdout:
+            for shuf, plat in ((fb_shuf, "facebook"), (tk_shuf, "tiki")):
+                shuf.sort(key=lambda p: p["post_id"] in holdout)  # train takes the front of the list
+                n_train = quotas["train"][plat]
+                rest = shuf[n_train:]
+                rng.shuffle(rest)
+                shuf[n_train:] = rest
 
         cand: dict[str, list[dict[str, Any]]] = {}
         fb_idx = 0
@@ -227,6 +280,12 @@ def split_claims_dataset(
                 rec["binary_label_id"] = int(rec["binary_label_id"])
                 fjl.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
+        if posts_jsonl:
+            (out_dir / f"post_{s}.jsonl").write_text(
+                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in _post_rows(ordered_posts, post_texts)),
+                encoding="utf-8",
+            )
+
         plat_post_counts = Counter(p["platform_group"] for p in ordered_posts)
         plat_claim_counts = Counter("tiki" if (r.get("platform") or "").strip().lower() == "tiki" else "facebook" for r in split_rows)
         lbl_counts = Counter(r["label"] for r in split_rows)
@@ -252,6 +311,8 @@ def split_claims_dataset(
         "ratios": list(ratios),
         "total_posts": total_posts,
         "total_claims": total_claims,
+        "holdout_posts": len(holdout),
+        "holdout_posts_in_train": len(holdout & set(split_ids["train"])),
         "post_overlap_count": len(
             (set(split_ids["train"]) & set(split_ids["dev"]))
             | (set(split_ids["train"]) & set(split_ids["test"]))
@@ -266,12 +327,20 @@ def split_claims_dataset(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Split labeled claims 70/15/15 grouped strictly by post_id.")
-    ap.add_argument("--input", type=Path, default=Path("data/pilot_100/pilot_100_claims_labeled.csv"))
-    ap.add_argument("--out-dir", type=Path, default=Path("data/pilot_100/splits_70_15_15"))
+    ap.add_argument("--input", type=Path, default=Path("data/gold_1000/gold_labeled.csv"))
+    ap.add_argument("--out-dir", type=Path, default=Path("data/gold_1000/splits_70_15_15"))
     ap.add_argument("--ratios", type=float, nargs=3, default=list(DEFAULT_RATIOS), metavar=("TRAIN", "DEV", "TEST"))
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--trials", type=int, default=1200)
+    ap.add_argument("--holdout-shared", action="store_true", help="Keep posts labeled by several annotators out of train.")
+    ap.add_argument("--holdout-split-ids", type=Path, default=None, help="Old split_ids.json whose dev/test posts stay out of train.")
+    ap.add_argument("--posts-jsonl", type=Path, default=None, help="Full posts (gold_1000.jsonl): also write post_<split>.jsonl.")
     args = ap.parse_args(argv)
+
+    holdout_ids: set[str] = set()
+    if args.holdout_split_ids:
+        old = json.loads(args.holdout_split_ids.read_text(encoding="utf-8"))
+        holdout_ids = set(old["dev"]) | set(old["test"])
 
     summary = split_claims_dataset(
         input_csv=args.input,
@@ -279,6 +348,9 @@ def main(argv: list[str] | None = None) -> int:
         ratios=tuple(args.ratios),
         seed=args.seed,
         trials=args.trials,
+        holdout_ids=holdout_ids,
+        holdout_shared=args.holdout_shared,
+        posts_jsonl=args.posts_jsonl,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

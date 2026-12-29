@@ -102,6 +102,41 @@ class SplitClaimsTests(unittest.TestCase):
                     self.assertEqual(rec["binary_label"], "FLAGGED_OR_NEI")
                     self.assertEqual(rec["binary_label_id"], 1)
 
+    def test_holdout_posts_stay_out_of_train_and_post_rows_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            in_csv = root / "in.csv"
+            self._make_sample_csv(in_csv)
+            with in_csv.open(encoding="utf-8-sig", newline="") as f:
+                rows = list(csv.DictReader(f))
+            for r in rows:
+                if r["sample_no"] in ("3", "30"):
+                    r["annotator"] = "Nghia,Phuoc,Thu"
+            with in_csv.open("w", encoding="utf-8-sig", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+            posts = root / "posts.jsonl"
+            posts.write_text(
+                "".join(json.dumps({"post_id": p, "post_text": "bài " + p, "ocr_text": "", "asr_text": "nói"}) + "\n"
+                        for p in {r["post_id"] for r in rows}),
+                encoding="utf-8",
+            )
+            args = dict(input_csv=in_csv, out_dir=root / "s", trials=50, holdout_shared=True, posts_jsonl=posts)
+            summary = split_claims_dataset(**args, holdout_ids={"facebookads:101", "facebookads:102", "not-in-data"})
+            self.assertEqual((summary["holdout_posts"], summary["holdout_posts_in_train"]), (4, 0))
+            self.assertEqual(summary["splits"]["train"]["posts"], 28)
+
+            test_posts = [json.loads(x) for x in (root / "s/post_test.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(test_posts), 6)
+            for p in test_posts:
+                labels = {r["label"] for r in rows if r["post_id"] == p["post_id"]} - {"COMPLIANT", "NEI"}
+                self.assertEqual(p["label"] != "COMPLIANT", bool(labels))
+                self.assertIn("nói", p["claim_text"])
+
+            with self.assertRaises(ValueError):
+                split_claims_dataset(**args, holdout_ids={f"facebookads:{100 + i}" for i in range(1, 28)})
+
 
 if __name__ == "__main__":
     unittest.main()
