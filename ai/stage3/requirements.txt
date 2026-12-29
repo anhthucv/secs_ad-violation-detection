@@ -1,5 +1,4 @@
-# Stage 3 Celery GPU Worker + MinIO Media + vLLM client (T13 + T14)
-celery>=5.4.0
+# Stage 3 MinIO Media + vLLM client (T13 + T14)
 redis>=6.1.0
 boto3>=1.34.0
 

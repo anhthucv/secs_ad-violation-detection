@@ -1,4 +1,4 @@
-"""CLI runner for Stage 3 (OCR/ASR enrichment + Atomic Claim Decomposition T14) via local execution or Celery."""
+"""CLI runner for Stage 3 (OCR/ASR enrichment + Atomic Claim Decomposition T14)."""
 
 from __future__ import annotations
 
@@ -37,7 +37,6 @@ def run_pipeline(
     mode: str = "local",
     limit: int | None = None,
     options: dict[str, Any] | None = None,
-    celery_timeout: float = 300.0,
 ) -> dict[str, Any]:
     if not input_jsonl.is_file():
         raise FileNotFoundError(f"Input JSONL not found: {input_jsonl}")
@@ -48,14 +47,8 @@ def run_pipeline(
     if mode == "local":
         for post in posts:
             results.append(process_post_sync(post, **opts))
-    elif mode == "celery":
-        from ai.stage3.tasks import process_post_task
-
-        async_results = [process_post_task.delay(post, opts) for post in posts]
-        for ar in async_results:
-            results.append(ar.get(timeout=celery_timeout))
     else:
-        raise ValueError(f"Unsupported mode: {mode}")
+        raise ValueError(f"Unsupported mode: {mode!r}. Only 'local' is supported.")
 
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     with out_jsonl.open("w", encoding="utf-8") as fout:
@@ -80,10 +73,10 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Run Stage 3 OCR/ASR + T14 Claim Decomposition locally or via Celery.")
+    ap = argparse.ArgumentParser(description="Run Stage 3 OCR/ASR + T14 Claim Decomposition.")
     ap.add_argument("--input", type=Path, help="Input posts JSONL.")
     ap.add_argument("--out-jsonl", type=Path, default=Path("ai/outputs/stage3_claims.jsonl"))
-    ap.add_argument("--mode", choices=["local", "celery"], default="local")
+    ap.add_argument("--mode", choices=["local"], default="local")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--backend", choices=["vllm", "rule"], default="vllm")
     ap.add_argument("--fallback-rule", action="store_true", help="Fallback to rule backend if vLLM fails.")
@@ -99,7 +92,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--media-base-dir", default="")
     ap.add_argument("--enable-live-ocr", action="store_true")
     ap.add_argument("--ocr-gpu", action="store_true")
-    ap.add_argument("--celery-timeout", type=float, default=300.0)
     ap.add_argument("--check-vllm", action="store_true", help="Check vLLM /models endpoint health and exit.")
     args = ap.parse_args(argv)
 
@@ -135,7 +127,6 @@ def main(argv: list[str] | None = None) -> int:
         mode=args.mode,
         limit=args.limit,
         options=options,
-        celery_timeout=args.celery_timeout,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

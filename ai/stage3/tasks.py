@@ -6,14 +6,27 @@ import os
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from ai.stage3.celery_app import app
 from ai.stage3.claim_decomposer import decompose_claims
 from ai.stage3.enrichment import run_asr_for_post, run_ocr_for_post
 from streaming.dictionary import file_payload, parse_snapshot
 
 DEFAULT_DICTIONARY_PATH = Path("streaming/dictionaries/dictionary-v1.json")
+MAX_RETRIES = 2
+RETRY_DELAY_SECONDS = 3
+
+
+def _with_retry(call: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Retry dropped connections and timeouts. `URLError` (server not reachable) is neither, so it fails at once."""
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            return call()
+        except (ConnectionError, TimeoutError):
+            if attempt == MAX_RETRIES:
+                raise
+            time.sleep(RETRY_DELAY_SECONDS)
+    raise AssertionError("unreachable")
 
 
 @lru_cache(maxsize=4)
@@ -179,7 +192,7 @@ def process_post_sync(
         aws_access_key_id=aws_access_key_id,
         aws_secret_access_key=aws_secret_access_key,
     )
-    decomposed = decompose_claims_sync(
+    decomposed = _with_retry(lambda: decompose_claims_sync(
         post,
         ocr_text=enriched["ocr_text"],
         asr_text=enriched["asr_text"],
@@ -191,7 +204,7 @@ def process_post_sync(
         vllm_api_key=vllm_api_key,
         vllm_timeout=vllm_timeout,
         fallback_rule=fallback_rule,
-    )
+    ))
     return {
         **decomposed,
         "ocr_status": enriched["ocr_status"],
@@ -203,18 +216,3 @@ def process_post_sync(
         **({"ocr_error": enriched["ocr_error"]} if "ocr_error" in enriched else {}),
         **({"asr_error": enriched["asr_error"]} if "asr_error" in enriched else {}),
     }
-
-
-@app.task(name="stage3.enrich_media", bind=True, autoretry_for=(ConnectionError, TimeoutError), retry_kwargs={"max_retries": 2, "countdown": 3})
-def enrich_media_task(self: Any, post: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
-    return enrich_media_sync(post, **(options or {}))
-
-
-@app.task(name="stage3.decompose_claims", bind=True, autoretry_for=(ConnectionError, TimeoutError), retry_kwargs={"max_retries": 2, "countdown": 3})
-def decompose_claims_task(self: Any, post: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
-    return decompose_claims_sync(post, **(options or {}))
-
-
-@app.task(name="stage3.process_post", bind=True, autoretry_for=(ConnectionError, TimeoutError), retry_kwargs={"max_retries": 2, "countdown": 3})
-def process_post_task(self: Any, post: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
-    return process_post_sync(post, **(options or {}))

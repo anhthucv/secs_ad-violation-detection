@@ -1,7 +1,8 @@
-"""Unit tests for Stage 3 MinIO media I/O, OCR/ASR enrichment, vLLM client, and Celery/local orchestration."""
+"""Unit tests for Stage 3 MinIO media I/O, OCR/ASR enrichment, vLLM client, and local orchestration."""
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import sys
@@ -10,6 +11,7 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -18,8 +20,8 @@ if str(REPO_ROOT) not in sys.path:
 from ai.stage3.claim_decomposer import check_vllm_health  # noqa: E402
 from ai.stage3.enrichment import _cached_whisper_model, run_asr_for_post, run_ocr_for_post  # noqa: E402
 from ai.stage3.media_io import extract_media_items, fetch_media_file, parse_s3_uri  # noqa: E402
-from ai.stage3.run_stage3 import run_pipeline  # noqa: E402
-from ai.stage3.tasks import decompose_claims_sync, process_post_sync  # noqa: E402
+from ai.stage3.run_stage3 import main, run_pipeline  # noqa: E402
+from ai.stage3.tasks import decompose_claims_sync, enrich_media_sync, process_post_sync  # noqa: E402
 
 
 class _FakeHTTPResp(io.BytesIO):
@@ -179,6 +181,35 @@ class Stage3WorkerTests(unittest.TestCase):
         self.assertEqual(fb_out["backend"], "rule")
         self.assertIn("connection refused", fb_out["vllm_error"])
         self.assertGreaterEqual(fb_out["claim_count"], 1)
+
+    def test_vllm_step_retries_dropped_connections_only(self):
+        post = {"post_id": "p1", "post_text": "Bổ sung kẽm.", "ocr_text": "x", "transcript_text": "y"}
+        ok = {"post_id": "p1", "claims": [], "claim_count": 0}
+        cases = [
+            ([TimeoutError(), ConnectionResetError(), ok], None, 3),
+            ([TimeoutError()] * 3, TimeoutError, 3),
+            ([URLError("connection refused")], URLError, 1),
+        ]
+        for effects, expected_error, calls in cases:
+            with self.subTest(effects=effects), patch("ai.stage3.tasks.time.sleep") as sleep, patch(
+                "ai.stage3.tasks.enrich_media_sync", wraps=enrich_media_sync
+            ) as enrich, patch("ai.stage3.tasks.decompose_claims_sync", side_effect=effects) as decompose:
+                if expected_error:
+                    with self.assertRaises(expected_error):
+                        process_post_sync(post)
+                else:
+                    self.assertEqual(process_post_sync(post)["post_id"], "p1")
+                self.assertEqual(decompose.call_count, calls)
+                self.assertEqual([c.args for c in sleep.call_args_list], [(3,)] * (calls - 1))
+                self.assertEqual(enrich.call_count, 1)
+
+    def test_celery_mode_is_rejected(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as caught:
+            main(["--input", "posts.jsonl", "--mode", "celery"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("--mode", stderr.getvalue())
+        self.assertIn("celery", stderr.getvalue())
 
     def test_run_stage3_cli_local_mode_writes_jsonl(self):
         with tempfile.TemporaryDirectory() as tmp:
