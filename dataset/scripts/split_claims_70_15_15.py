@@ -136,11 +136,15 @@ def split_claims_dataset(
     holdout_ids: set[str] | None = None,
     holdout_shared: bool = False,
     posts_jsonl: Path | None = None,
+    label_col: str = "label",
+    sample_no_col: str = "sample_no",
+    emit_post_splits: bool = False,
 ) -> dict[str, Any]:
     """Split labeled claims into `train`, `dev`, `test` grouped strictly by `post_id`.
 
     `holdout_ids` and, with `holdout_shared`, posts labeled by several annotators never enter `train`.
-    `posts_jsonl` (full post texts) also writes `post_<split>.jsonl` with one row per post.
+    `posts_jsonl` (full post texts) or `emit_post_splits=True` (using inline `post_text`/`ocr_text`/`asr_text`
+    CSV columns) also writes `post_<split>.jsonl` with one row per post.
     """
     if not input_csv.is_file():
         raise FileNotFoundError(f"Input CSV not found: {input_csv}")
@@ -149,11 +153,25 @@ def split_claims_dataset(
 
     with input_csv.open("r", encoding="utf-8-sig", newline="") as fin:
         reader = csv.DictReader(fin)
+        if reader.fieldnames:
+            reader.fieldnames = [f.strip() for f in reader.fieldnames]
         base_fields = list(reader.fieldnames or [])
-        # Guideline section 0: non-ad / out-of-scope posts and non-claims never enter a split.
-        rows = [r for r in reader
-                if (r.get("post_scope") or "").strip().upper() not in ("NOT_AD", "OUT_OF_SCOPE")
-                and (r.get("label") or "").strip().upper() != "INVALID_CLAIM"]
+        if label_col not in base_fields:
+            raise ValueError(f"Label column {label_col!r} not found in {input_csv} headers: {base_fields}")
+        if sample_no_col != "sample_no" and sample_no_col not in base_fields:
+            raise ValueError(f"sample_no column {sample_no_col!r} not found in {input_csv} headers: {base_fields}")
+        rows = []
+        for r in reader:
+            if label_col != "label":
+                r["label"] = (r.get(label_col) or "").strip()
+            if sample_no_col != "sample_no":
+                r["sample_no"] = (r.get(sample_no_col) or "").strip()
+            # Guideline section 0: non-ad / out-of-scope posts and non-claims never enter a split.
+            if (r.get("post_scope") or "").strip().upper() in ("NOT_AD", "OUT_OF_SCOPE"):
+                continue
+            if (r.get("label") or "").strip().upper() == "INVALID_CLAIM":
+                continue
+            rows.append(r)
 
     if not rows:
         raise ValueError(f"No rows found in {input_csv}")
@@ -206,6 +224,15 @@ def split_claims_dataset(
         missing = [pid for pid in posts_map if not post_texts.get(pid)]
         if missing:
             raise ValueError(f"{len(missing)} posts have no text in {posts_jsonl}, e.g. {missing[:3]}")
+    elif emit_post_splits:
+        for pid, p in posts_map.items():
+            first = p["rows"][0]
+            post_texts[pid] = "\n".join(
+                (first.get(k) or "").strip() for k in ("post_text", "ocr_text", "asr_text") if (first.get(k) or "").strip()
+            )
+        missing = [pid for pid in posts_map if not post_texts.get(pid)]
+        if missing:
+            raise ValueError(f"{len(missing)} posts have no inline text in {input_csv}, e.g. {missing[:3]}")
 
     total_posts = len(posts_map)
     total_claims = len(rows)
@@ -254,7 +281,7 @@ def split_claims_dataset(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_fields = list(base_fields)
-    for extra in ("binary_label", "binary_label_id"):
+    for extra in ("sample_no", "label", "binary_label", "binary_label_id"):
         if extra not in out_fields:
             out_fields.append(extra)
 
@@ -280,7 +307,7 @@ def split_claims_dataset(
                 rec["binary_label_id"] = int(rec["binary_label_id"])
                 fjl.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
-        if posts_jsonl:
+        if post_texts:
             (out_dir / f"post_{s}.jsonl").write_text(
                 "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in _post_rows(ordered_posts, post_texts)),
                 encoding="utf-8",
@@ -335,6 +362,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--holdout-shared", action="store_true", help="Keep posts labeled by several annotators out of train.")
     ap.add_argument("--holdout-split-ids", type=Path, default=None, help="Old split_ids.json whose dev/test posts stay out of train.")
     ap.add_argument("--posts-jsonl", type=Path, default=None, help="Full posts (gold_1000.jsonl): also write post_<split>.jsonl.")
+    ap.add_argument("--label-col", default="label", help="CSV column holding the final claim label (default: label).")
+    ap.add_argument("--sample-no-col", default="sample_no", help="CSV column holding the post sample number (default: sample_no).")
+    ap.add_argument("--emit-post-splits", action="store_true", help="Emit post_<split>.jsonl using inline post_text/ocr_text/asr_text columns from CSV.")
     args = ap.parse_args(argv)
 
     holdout_ids: set[str] = set()
@@ -351,6 +381,9 @@ def main(argv: list[str] | None = None) -> int:
         holdout_ids=holdout_ids,
         holdout_shared=args.holdout_shared,
         posts_jsonl=args.posts_jsonl,
+        label_col=args.label_col,
+        sample_no_col=args.sample_no_col,
+        emit_post_splits=args.emit_post_splits,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

@@ -4,3 +4,6 @@ transformers>=4.46.0,<5.0.0
 py_vncorenlp>=0.1.4
 onnx>=1.16.0
 onnxruntime>=1.18.0
+scikit-learn>=1.5.0
+joblib>=1.4.0
+sentencepiece>=0.2.0

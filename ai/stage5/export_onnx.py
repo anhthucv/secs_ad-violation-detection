@@ -43,7 +43,8 @@ def export_tier_a_onnx(
     import numpy as np
     import onnxruntime as ort
     import torch
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    from transformers import AutoModelForSequenceClassification
+    from ai.stage5.data import load_tokenizer
 
     checkpoint_dir = Path(checkpoint_dir).resolve()
     bundle_dir = Path(bundle_dir).resolve()
@@ -62,7 +63,7 @@ def export_tier_a_onnx(
     train_cfg = json.loads(train_cfg_path.read_text(encoding="utf-8")) if train_cfg_path.is_file() else {}
     cal_report = json.loads(cal_report_path.read_text(encoding="utf-8")) if cal_report_path.is_file() else {}
 
-    tokenizer = AutoTokenizer.from_pretrained(str(best_model_dir), use_fast=False, local_files_only=True)
+    tokenizer = load_tokenizer(best_model_dir, local_files_only=True)
     model = AutoModelForSequenceClassification.from_pretrained(str(best_model_dir), local_files_only=True).cpu().eval()
 
     bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -133,6 +134,7 @@ def export_tier_a_onnx(
     config = {
         "version": version,
         "base_model": train_cfg.get("model_name", "vinai/phobert-base-v2"),
+        "seed": train_cfg.get("seed"),
         "segmentation": segmentation,
         "include_context": bool(train_cfg.get("include_context", True)),
         "max_length": max_len,

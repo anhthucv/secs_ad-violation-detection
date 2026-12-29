@@ -73,7 +73,10 @@ def load_claim_split(path: Path, *, include_context: bool = True) -> list[dict[s
     raw_rows: list[dict[str, Any]]
     if path.suffix.lower() == ".csv":
         with path.open("r", encoding="utf-8-sig", newline="") as fcsv:
-            raw_rows = list(csv.DictReader(fcsv))
+            reader = csv.DictReader(fcsv)
+            if reader.fieldnames:
+                reader.fieldnames = [f.strip() for f in reader.fieldnames]
+            raw_rows = list(reader)
     else:
         raw_rows = []
         with path.open("r", encoding="utf-8-sig") as fjl:
@@ -114,6 +117,27 @@ def assert_no_post_overlap(
         raise ValueError(f"Data leakage between train and test post_ids: {sorted(tr & te)[:5]}")
     if dv & te:
         raise ValueError(f"Data leakage between dev and test post_ids: {sorted(dv & te)[:5]}")
+
+
+def load_tokenizer(model_name_or_path: str | Path, *, local_files_only: bool = False) -> Any:
+    """Load HF tokenizer: slow for PhoBERT (no fast tokenizer), fast-with-fallback for other models."""
+    from transformers import AutoTokenizer
+
+    target = str(model_name_or_path)
+    is_phobert = "phobert" in target.lower()
+    cfg_file = Path(target) / "config.json"
+    if not is_phobert and cfg_file.is_file():
+        try:
+            cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+            is_phobert = str(cfg.get("model_type") or "").lower() == "phobert"
+        except (OSError, json.JSONDecodeError):
+            pass
+    if is_phobert:
+        return AutoTokenizer.from_pretrained(target, use_fast=False, local_files_only=local_files_only)
+    try:
+        return AutoTokenizer.from_pretrained(target, use_fast=True, local_files_only=local_files_only)
+    except Exception:
+        return AutoTokenizer.from_pretrained(target, use_fast=False, local_files_only=local_files_only)
 
 
 class TextSegmenter:

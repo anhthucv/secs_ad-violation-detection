@@ -137,6 +137,86 @@ class SplitClaimsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 split_claims_dataset(**args, holdout_ids={f"facebookads:{100 + i}" for i in range(1, 28)})
 
+    def test_split_strips_leading_whitespace_in_csv_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            in_csv = root / "spaced.csv"
+            self._make_sample_csv(in_csv)
+            text = in_csv.read_text(encoding="utf-8-sig")
+            in_csv.write_text("    " + text, encoding="utf-8-sig")
+            out_dir = root / "out"
+            summary = split_claims_dataset(input_csv=in_csv, out_dir=out_dir, seed=42, trials=20)
+            self.assertEqual(summary["total_posts"], 40)
+            rows = [json.loads(line) for line in (out_dir / "train.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertTrue(all(isinstance(r["sample_no"], int) and r["sample_no"] > 0 for r in rows))
+
+    def test_split_supports_custom_label_col_and_inline_post_texts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            in_csv = root / "custom.csv"
+            fields = [
+                "no", "post_id", "platform", "product_category", "domain",
+                "post_text", "ocr_text", "asr_text", "post_scope",
+                "claim_id", "claim_source", "claim_type", "claim_text", "annotator",
+            ]
+            rows = []
+            for idx in range(1, 21):
+                is_tiki = idx > 14
+                pid = f"tiki:{idx}.{idx}" if is_tiki else f"facebookads:{idx}"
+                plat = "tiki" if is_tiki else "facebookads"
+                rows.append({
+                    "no": str(idx),
+                    "post_id": pid,
+                    "platform": plat,
+                    "product_category": "tpcn",
+                    "domain": "health",
+                    "post_text": f"Bài viết {idx}",
+                    "ocr_text": f"OCR {idx}",
+                    "asr_text": "",
+                    "post_scope": "IN_SCOPE",
+                    "claim_id": "C1",
+                    "claim_source": "post_text",
+                    "claim_type": "medical_treatment",
+                    "claim_text": f"Claim {idx}",
+                    "annotator": "PROHIBITED_MEDICAL_CLAIM" if idx % 2 == 0 else "COMPLIANT",
+                })
+                # Add an INVALID_CLAIM row that must be excluded
+                rows.append({
+                    **rows[-1],
+                    "claim_id": "C2",
+                    "claim_text": f"Rác {idx}",
+                    "annotator": "INVALID_CLAIM",
+                })
+            with in_csv.open("w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=fields)
+                w.writeheader()
+                w.writerows(rows)
+
+            out_dir = root / "out"
+            summary = split_claims_dataset(
+                input_csv=in_csv,
+                out_dir=out_dir,
+                seed=42,
+                trials=20,
+                label_col="annotator",
+                sample_no_col="no",
+                emit_post_splits=True,
+            )
+            self.assertEqual(summary["total_posts"], 20)
+            self.assertEqual(summary["total_claims"], 20)
+            self.assertEqual(summary["post_overlap_count"], 0)
+
+            tr = [json.loads(line) for line in (out_dir / "train.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertTrue(all(r["label"] in ("COMPLIANT", "PROHIBITED_MEDICAL_CLAIM") for r in tr))
+            self.assertTrue(all(isinstance(r["sample_no"], int) and r["sample_no"] > 0 for r in tr))
+
+            total_post_rows = 0
+            for s in ("train", "dev", "test"):
+                p_rows = [json.loads(line) for line in (out_dir / f"post_{s}.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+                total_post_rows += len(p_rows)
+                self.assertTrue(all("Bài viết" in r["claim_text"] and "OCR" in r["claim_text"] for r in p_rows))
+            self.assertEqual(total_post_rows, 20)
+
 
 if __name__ == "__main__":
     unittest.main()

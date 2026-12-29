@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from ai.stage5.calibration import compute_binary_metrics  # noqa: E402
-from ai.stage5.data import TextSegmenter, format_claim_input, load_claim_split  # noqa: E402
+from ai.stage5.data import TextSegmenter, format_claim_input, load_claim_split, load_tokenizer  # noqa: E402
 
 
 def _softmax_prob_positive(logits_row: Sequence[float]) -> float:
@@ -39,7 +39,6 @@ class TierAClassifier:
         num_threads: int = 4,
     ) -> None:
         import onnxruntime as ort
-        from transformers import AutoTokenizer
 
         self.bundle_dir = Path(bundle_dir).resolve()
         cfg_path = self.bundle_dir / "tier_a_config.json"
@@ -67,7 +66,7 @@ class TierAClassifier:
         seg_mode = str(self.config.get("segmentation") or "identity")
         resolved_seg_dir = segmenter_dir or (self.bundle_dir / "segmenter" if (self.bundle_dir / "segmenter").is_dir() else None)
         self.segmenter = TextSegmenter(mode=seg_mode, segmenter_dir=resolved_seg_dir)
-        self.tokenizer = AutoTokenizer.from_pretrained(str(self.bundle_dir), use_fast=False, local_files_only=True)
+        self.tokenizer = load_tokenizer(self.bundle_dir, local_files_only=True)
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = num_threads

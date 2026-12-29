@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import importlib.util
 import json
 import os
 import sys
@@ -22,10 +23,12 @@ from ai.stage5.calibration import (  # noqa: E402
     compute_roc_auc,
     render_markdown_report,
 )
+from ai.stage5.compare_tier_a import compare_groups, render_comparison_markdown  # noqa: E402
 from ai.stage5.data import (  # noqa: E402
     TextSegmenter,
     assert_no_post_overlap,
     load_claim_split,
+    load_tokenizer,
 )
 
 
@@ -164,6 +167,130 @@ class Stage5TierATests(unittest.TestCase):
                 seg = TextSegmenter(mode="vncorenlp", segmenter_dir=seg_dir)
             self.assertEqual(os.getcwd(), before)
             self.assertEqual(seg.segment("Hỗ trợ sức khỏe"), "Hỗ trợ sức khỏe")
+
+    def test_load_claim_split_strips_csv_header_whitespace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cs = Path(tmp) / "spaced.csv"
+            cs.write_text(
+                "    sample_no,post_id,claim_id,claim_text,label\n"
+                "7,fb:7,C1,Hỗ trợ tiêu hóa.,COMPLIANT\n",
+                encoding="utf-8-sig",
+            )
+            rows = load_claim_split(cs, include_context=False)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["sample_no"], "7")
+            self.assertEqual(rows[0]["label_id"], 0)
+
+    def test_load_tokenizer_selects_slow_for_phobert_and_fast_with_fallback(self):
+        calls = []
+
+        class _FakeAutoTokenizer:
+            @staticmethod
+            def from_pretrained(target, use_fast=True, local_files_only=False):
+                calls.append((target, use_fast, local_files_only))
+                if target == "broken-fast" and use_fast:
+                    raise RuntimeError("no fast tokenizer")
+                return ("tok", target, use_fast)
+
+        fake_tf = types.SimpleNamespace(AutoTokenizer=_FakeAutoTokenizer)
+        with patch.dict(sys.modules, {"transformers": fake_tf}):
+            t1 = load_tokenizer("vinai/phobert-base-v2")
+            t2 = load_tokenizer("uitnlp/visobert", local_files_only=True)
+            t3 = load_tokenizer("broken-fast")
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "config.json").write_text(json.dumps({"model_type": "phobert"}), encoding="utf-8")
+                t4 = load_tokenizer(tmp, local_files_only=True)
+
+        self.assertEqual(t1[2], False)
+        self.assertEqual(t2[2], True)
+        self.assertEqual(t3[2], False)
+        self.assertEqual(t4[2], False)
+        self.assertEqual(calls[0], ("vinai/phobert-base-v2", False, False))
+        self.assertEqual(calls[1], ("uitnlp/visobert", True, True))
+        self.assertEqual(calls[2], ("broken-fast", True, False))
+        self.assertEqual(calls[3], ("broken-fast", False, False))
+
+    def test_compare_tier_a_aggregates_and_selects_best_strictly_on_dev(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # seed1: better on dev (should win), worse on test
+            d1 = root / "s1"
+            d2 = root / "s2"
+            d3 = root / "svm"
+            for d in (d1, d2, d3):
+                d.mkdir()
+            (d1 / "calibration_report.json").write_text(json.dumps({
+                "model_name": "vinai/phobert-base-v2",
+                "seed": 42,
+                "achieved_target_on_dev": True,
+                "threshold_tau": 0.25,
+                "dev_roc_auc": 0.91,
+                "test_roc_auc": 0.88,
+                "dev_metrics_at_tau": {"recall": 0.96, "precision": 0.55, "f1": 0.70, "tier_a_resolved_rate": 0.45, "tier_b_escalation_rate": 0.55},
+                "test_metrics_at_tau": {"recall": 0.94, "precision": 0.54, "f1": 0.68, "specificity": 0.48, "accuracy": 0.66, "tier_a_resolved_rate": 0.42, "tier_b_escalation_rate": 0.58},
+            }), encoding="utf-8")
+            (d2 / "calibration_report.json").write_text(json.dumps({
+                "model_name": "vinai/phobert-base-v2",
+                "seed": 100,
+                "achieved_target_on_dev": True,
+                "threshold_tau": 0.20,
+                "dev_roc_auc": 0.89,
+                "test_roc_auc": 0.93,  # higher test must NOT influence dev selection
+                "dev_metrics_at_tau": {"recall": 0.95, "precision": 0.50, "f1": 0.66, "tier_a_resolved_rate": 0.35, "tier_b_escalation_rate": 0.65},
+                "test_metrics_at_tau": {"recall": 0.97, "precision": 0.58, "f1": 0.73, "specificity": 0.52, "accuracy": 0.70, "tier_a_resolved_rate": 0.46, "tier_b_escalation_rate": 0.54},
+            }), encoding="utf-8")
+            (d3 / "calibration_report.json").write_text(json.dumps({
+                "model_name": "tfidf-svm",
+                "seed": 42,
+                "achieved_target_on_dev": True,
+                "threshold_tau": 0.30,
+                "dev_roc_auc": 0.85,
+                "test_roc_auc": 0.84,
+                "dev_metrics_at_tau": {"recall": 0.95, "precision": 0.48, "f1": 0.64, "tier_a_resolved_rate": 0.30, "tier_b_escalation_rate": 0.70},
+                "test_metrics_at_tau": {"recall": 0.94, "precision": 0.47, "f1": 0.63, "specificity": 0.32, "accuracy": 0.58, "tier_a_resolved_rate": 0.28, "tier_b_escalation_rate": 0.72},
+            }), encoding="utf-8")
+
+            res = compare_groups([("phobert_3seed", [d1, d2]), ("tfidf_svm", [d3])], select_best_group="phobert_3seed")
+            self.assertEqual(res["best_checkpoint_dir"], str(d1))
+            self.assertAlmostEqual(res["groups"][0]["stats"]["test_roc_auc"]["mean"], 0.905, places=4)
+            md = render_comparison_markdown(res)
+            self.assertIn("Stage 5 Tier-A Model Comparison", md)
+            self.assertIn("±", md)
+            self.assertIn(str(d1), md)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("sklearn") is not None and importlib.util.find_spec("joblib") is not None,
+        "scikit-learn / joblib not installed locally",
+    )
+    def test_train_tfidf_end_to_end(self):
+        from ai.stage5.train_tfidf import train_tfidf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def _mk(name, start, n):
+                p = root / name
+                lines = []
+                for i in range(n):
+                    pos = i % 2 == 0
+                    lines.append(json.dumps({
+                        "post_id": f"{name}:{start + i}",
+                        "platform": "facebookads",
+                        "product_category": "tpcn",
+                        "claim_id": "C1",
+                        "claim_text": "Chữa khỏi hoàn toàn tiểu đường" if pos else "Thực phẩm này không phải thuốc",
+                        "label": "PROHIBITED_MEDICAL_CLAIM" if pos else "COMPLIANT",
+                    }, ensure_ascii=False))
+                p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                return p
+
+            tr = _mk("tr.jsonl", 0, 20)
+            dv = _mk("dv.jsonl", 100, 10)
+            te = _mk("te.jsonl", 200, 10)
+            out = root / "out"
+            rep = train_tfidf(train_path=tr, dev_path=dv, test_path=te, out_dir=out, classifier="svm", c_grid=[1.0])
+            self.assertIn("threshold_tau", rep)
+            self.assertTrue((out / "model.joblib").is_file())
+            self.assertTrue((out / "test_predictions.jsonl").is_file())
 
 
 if __name__ == "__main__":

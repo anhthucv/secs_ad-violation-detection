@@ -54,3 +54,29 @@ python -m ai.stage5.inference \
 Báo cáo ngưỡng `tau` và tỷ lệ ca đẩy sang Tầng B được xuất tại:
 - `ai/checkpoints/phobert-tier-a-v0.1.0/calibration_report.md` (và `.json`)
 - `<bundle_dir>/calibration_report.md`
+
+---
+
+## 3. Quy trình đầy đủ Gold 1000 (PhoBERT 3-seed + Model so sánh + TF-IDF + B2 + ONNX)
+
+```bash
+conda activate se363
+cd /mnt/hdd2/trung/projects/new_users/Nghia/secs_ad-violation-detection
+
+python -m pip install -r ai/stage5/requirements.txt
+
+# Chạy toàn bộ 7 bước (mặc định dùng GPU 1, model so sánh uitnlp/visobert):
+GPU_ID=1 ALT_MODEL=uitnlp/visobert bash infra/server/run_stage5_experiments.sh
+
+# Hoặc đổi model so sánh sang XLM-RoBERTa:
+# GPU_ID=1 ALT_MODEL=FacebookAI/xlm-roberta-base bash infra/server/run_stage5_experiments.sh
+```
+
+Script tự động:
+1. Kiểm tra/chia tập `data/gold_1000/splits_70_15_15/` (`583` bài, `5,724` claims, `34` bài holdout ngoài `train`, kèm `post_{train,dev,test}.jsonl`).
+2. Fine-tune `vinai/phobert-base-v2` với 3 seed (`42`, `100`, `2026`).
+3. Fine-tune model so sánh (`--model-name`, mặc định `uitnlp/visobert`, `--segmentation identity`).
+4. Train baseline `TF-IDF + LinearSVM` và `TF-IDF + LogReg` (`ai.stage5.train_tfidf`).
+5. Train Baseline B2 `post_phobert` trên `post_{train,dev,test}.jsonl` (`--max-length 256 --batch-size 8 --grad-accum 2`).
+6. Xuất bảng tổng hợp `mean ± std` (`ai/checkpoints/gold1000_stage5/comparison/tier_a_comparison.md`) và chọn seed tốt nhất **trên `dev`**.
+7. Xuất 2 bundle ONNX CPU (`phobert-tier-a-v1.0.0`, `post-phobert-b2-v1.0.0`) và verify inference trên tập `test`.
