@@ -20,7 +20,7 @@ if str(REPO_ROOT) not in sys.path:
 from ai.stage3.claim_decomposer import check_vllm_health  # noqa: E402
 from ai.stage3.enrichment import _cached_whisper_model, run_asr_for_post, run_ocr_for_post  # noqa: E402
 from ai.stage3.media_io import extract_media_items, fetch_media_file, parse_s3_uri  # noqa: E402
-from ai.stage3.run_stage3 import main, run_pipeline  # noqa: E402
+from ai.stage3.run_stage3 import errors_path, main, run_pipeline  # noqa: E402
 from ai.stage3.tasks import decompose_claims_sync, enrich_media_sync, process_post_sync  # noqa: E402
 
 
@@ -243,6 +243,135 @@ class Stage3WorkerTests(unittest.TestCase):
             self.assertEqual(len(lines), 1)
             self.assertEqual(lines[0]["post_id"], "tiki:1.2")
             self.assertGreaterEqual(lines[0]["claim_count"], 2)
+
+
+class Stage3BatchTests(unittest.TestCase):
+    """Batch durability, with `process_post_sync` faked."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.input = Path(tmp.name) / "posts.jsonl"
+        self.out = Path(tmp.name) / "out.jsonl"
+        self.write_input([f"p{i}" for i in range(1, 5)])
+
+    def write_input(self, ids):
+        self.input.write_text("".join(json.dumps({"post_id": i, "post_text": "bí mật"}) + "\n" for i in ids), encoding="utf-8")
+
+    @staticmethod
+    def result(post_id, **extra):
+        return {"post_id": post_id, "backend": "vllm", "claim_status": "ok", "claim_count": 1,
+                "ocr_status": "ok", "asr_status": "ok", **extra}
+
+    def run_cli(self, *args, effects=None):
+        """Run the CLI; `effects` maps post_id to an exception or extra result fields."""
+        effects = effects or {}
+        self.calls = []
+
+        def fake(post, **_):
+            pid = post["post_id"]
+            self.calls.append(pid)
+            effect = effects.get(pid, {})
+            if isinstance(effect, BaseException):
+                raise effect
+            return self.result(pid, **effect)
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch("ai.stage3.run_stage3.process_post_sync", side_effect=fake), contextlib.redirect_stdout(
+            stdout
+        ), contextlib.redirect_stderr(stderr):
+            code = main(["--input", str(self.input), "--out-jsonl", str(self.out), *args])
+        self.stderr = stderr.getvalue()
+        return code, json.loads(stdout.getvalue())
+
+    def rows(self, path=None):
+        return [json.loads(line) for line in (path or self.out).read_text(encoding="utf-8").splitlines()]
+
+    def ids(self):
+        return [r["post_id"] for r in self.rows()]
+
+    def test_killed_run_keeps_results_and_resumes(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_cli(effects={"p3": KeyboardInterrupt()})
+        self.assertEqual(self.ids(), ["p1", "p2"])
+
+        code, summary = self.run_cli("--resume")
+        self.assertEqual((code, self.calls), (0, ["p3", "p4"]))
+        self.assertEqual(self.ids(), ["p1", "p2", "p3", "p4"])
+        self.assertEqual((summary["posts_total"], summary["posts_processed"], summary["posts_skipped"]), (4, 2, 2))
+
+    def test_claim_error_is_logged_and_retried_on_resume(self):
+        code, summary = self.run_cli(effects={"p2": OSError("bí mật")})
+        self.assertEqual((code, self.ids()), (1, ["p1", "p3", "p4"]))
+        self.assertEqual((summary["posts_processed"], summary["posts_failed"], summary["claim_errors"]), (3, 1, 1))
+        [error] = self.rows(errors_path(self.out))
+        self.assertEqual(set(error), {"post_id", "stage", "error_type", "failed_at"})
+        self.assertEqual((error["post_id"], error["stage"], error["error_type"]), ("p2", "claims", "OSError"))
+
+        code, _ = self.run_cli("--resume")
+        self.assertEqual((code, self.calls), (0, ["p2"]))
+        self.assertEqual(len(self.rows(errors_path(self.out))), 1)  # history is kept
+
+    def test_ocr_and_asr_errors_are_logged_but_count_as_success(self):
+        code, summary = self.run_cli(effects={
+            "p1": {"ocr_status": "error", "ocr_error": "RuntimeError: bí mật"},
+            "p2": {"asr_status": "error", "asr_error": "FileNotFoundError: bí mật"},
+        })
+        self.assertEqual((code, self.ids()), (0, ["p1", "p2", "p3", "p4"]))
+        self.assertEqual((summary["ocr_errors"], summary["asr_errors"], summary["claim_errors"]), (1, 1, 0))
+        errors = self.rows(errors_path(self.out))
+        self.assertEqual([(e["post_id"], e["stage"], e["error_type"]) for e in errors],
+                         [("p1", "ocr", "RuntimeError"), ("p2", "asr", "FileNotFoundError")])
+        self.assertTrue(all(set(e) == {"post_id", "stage", "error_type", "failed_at"} for e in errors))
+        self.run_cli("--resume")
+        self.assertEqual(self.calls, [])
+
+    def test_unfinished_last_line(self):
+        first = json.dumps(self.result("p1")) + "\n"
+        second = json.dumps(self.result("p2", note="chữ"), ensure_ascii=False).encode()
+        cut = second[: second.index("ữ".encode()) + 1]  # stops inside a UTF-8 character
+        for tail, calls in ((cut, ["p2", "p3", "p4"]), (second, ["p3", "p4"])):
+            with self.subTest(complete=tail is second):
+                self.out.write_bytes(first.encode() + tail)
+                code, _ = self.run_cli("--resume")
+                self.assertEqual((code, self.calls), (0, calls))
+                self.assertEqual(self.ids(), ["p1", "p2", "p3", "p4"])
+
+    def test_refuses_unsafe_files_without_touching_them(self):
+        good = json.dumps(self.result("p1")) + "\n"
+        for content, args, message in ((good, [], "--resume"), ("{broken\n" + good, ["--resume"], "line 1")):
+            with self.subTest(message=message):
+                self.out.write_text(content, encoding="utf-8")
+                stderr = io.StringIO()
+                with patch("ai.stage3.run_stage3.process_post_sync") as process, contextlib.redirect_stderr(
+                    stderr
+                ), self.assertRaises(SystemExit) as caught:
+                    main(["--input", str(self.input), "--out-jsonl", str(self.out), *args])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn(message, stderr.getvalue())
+                process.assert_not_called()
+                self.assertEqual(self.out.read_text(encoding="utf-8"), content)
+
+    def test_missing_or_repeated_post_id_is_refused(self):
+        for ids in (["p1", "p1"], ["p1", None]):
+            with self.subTest(ids=ids):
+                self.write_input(ids)
+                with self.assertRaises(ValueError):
+                    run_pipeline(input_jsonl=self.input, out_jsonl=self.out)
+                self.assertFalse(self.out.exists())
+
+    def test_stops_early_only_on_consecutive_errors(self):
+        self.write_input([f"p{i}" for i in range(1, 9)])
+        down = OSError("down")
+        code, summary = self.run_cli(effects={f"p{i}": down for i in range(2, 9)})  # default limit is 5
+        self.assertEqual((code, self.calls), (1, [f"p{i}" for i in range(1, 7)]))
+        self.assertTrue(summary["stopped_early"])
+        self.assertEqual((summary["posts_failed"], summary["posts_not_run"]), (5, 2))
+        self.assertIn("--resume", self.stderr)
+
+        effects = {"p2": down, "p4": down, "p6": down}  # a success in between resets the count
+        code, summary = self.run_cli("--resume", "--max-consecutive-errors", "2", effects=effects)
+        self.assertEqual((code, summary["stopped_early"], summary["posts_failed"]), (1, False, 3))
 
 
 if __name__ == "__main__":
