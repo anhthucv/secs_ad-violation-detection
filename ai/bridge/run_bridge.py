@@ -282,7 +282,7 @@ class Bridge:
                 raise StageError("predict", "response has no known pred_label")
             event = answer.get("prediction_event")
             versions.add(str(event.get("model_version") or "") if isinstance(event, dict) else "")
-            guarded.append({**answer, "claim_text": request["claim_text"], "claim_source": request["claim_source"]})
+            guarded.append({**answer, "claim_id": request["claim_id"], "claim_text": request["claim_text"], "claim_source": request["claim_source"]})
         if len(versions) != 1:
             raise StageError("predict", "model_version changed between claims")
         version = versions.pop()

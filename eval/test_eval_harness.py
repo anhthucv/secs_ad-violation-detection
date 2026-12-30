@@ -15,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from ai.stage6.guardrail import build_prediction_event_v010  # noqa: E402
 from eval.bench_system import run_level  # noqa: E402
 from eval.metrics import (  # noqa: E402
     check_citation_faithfulness,
@@ -228,6 +229,16 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertEqual(s["citation_faithfulness"], 0.5)
         self.assertEqual(s["guardrail"]["citations_after"]["faithfulness"], 1.0)
         self.assertEqual(s["guardrail"]["changed_to_nei_rate"], 1.0)
+
+    def test_prediction_event_lists_every_claim_with_its_own_label(self):
+        rows = [("C1", "COMPLIANT", "hợp lệ"), ("C2", "NEI", ""), ("C3", "PROHIBITED_MEDICAL_CLAIM", "chữa bệnh")]
+        event = build_prediction_event_v010(
+            post_id="p", source_event_id="s", replay_run_id="r",
+            guarded_results=[{"claim_id": c, "pred_label": l, "reason": r, "claim_text": c} for c, l, r in rows])
+        check = next(c for c in event["checks"] if c["type"] == "prohibited_claim")
+        self.assertEqual((check["status"], check["reason"]), ("FLAGGED", "chữa bệnh"))
+        self.assertEqual([(e["claim_id"], e["label"], e.get("reason")) for e in check["evidence"]],
+                         [("C3", "PROHIBITED_MEDICAL_CLAIM", "chữa bệnh"), ("C2", "NEI", None), ("C1", "COMPLIANT", "hợp lệ")])
 
     def test_gold_loader_rejects_unknown_labels_and_skips_non_claims(self):
         with tempfile.TemporaryDirectory() as tmp:

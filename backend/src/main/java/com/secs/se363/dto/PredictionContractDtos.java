@@ -150,6 +150,15 @@ public class PredictionContractDtos {
     }
 
     public static class EvidenceDto {
+        @JsonProperty("claim_id")
+        private String claimId;
+
+        @JsonProperty("label")
+        private String label;
+
+        @JsonProperty("reason")
+        private String reason;
+
         @NotBlank
         @JsonProperty("source")
         private String source;
@@ -174,6 +183,12 @@ public class PredictionContractDtos {
             this.unknownFields.add(key);
         }
 
+        public String getClaimId() { return claimId; }
+        public void setClaimId(String claimId) { this.claimId = claimId; }
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+        public String getReason() { return reason; }
+        public void setReason(String reason) { this.reason = reason; }
         public String getSource() { return source; }
         public void setSource(String source) { this.source = source; }
         public String getText() { return text; }

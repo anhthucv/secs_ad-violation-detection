@@ -106,9 +106,9 @@ def build_prediction_event_v010(
             status = "NOT_FLAGGED"
             active = []
 
+        # Every claim is sent, not only the active ones, so a reviewer can catch what the model missed.
         evidences: list[dict[str, Any]] = []
-        reasons: list[str] = []
-        for x in active:
+        for x in [*flagged, *nei, *(x for x in items if x.get("pred_label") == "COMPLIANT")]:
             src = str(x.get("claim_source") or "post_text")
             if src not in _VALID_EVIDENCE_SOURCES:
                 src = "post_text"
@@ -118,9 +118,12 @@ def build_prediction_event_v010(
                 cits = x.get("verified_citations") or x.get("citations") or []
                 if cits and isinstance(cits[0], dict) and cits[0].get("doc_id"):
                     ev["regulation_reference"] = str(cits[0]["doc_id"])
+                for key, value in (("claim_id", x.get("claim_id")), ("label", x.get("pred_label")),
+                                   ("reason", _nfkc_strip(str(x.get("reason") or ""))[:600])):
+                    if value:
+                        ev[key] = str(value)
                 evidences.append(ev)
-            if x.get("reason"):
-                reasons.append(_nfkc_strip(str(x["reason"])))
+        reasons = [_nfkc_strip(str(x["reason"])) for x in active if x.get("reason")]
 
         check_obj: dict[str, Any] = {
             "type": ctype,

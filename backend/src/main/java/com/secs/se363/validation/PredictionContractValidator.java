@@ -111,6 +111,19 @@ public class PredictionContractValidator {
                 if (!VALID_EVIDENCE_SOURCES.contains(ev.getSource())) {
                     throw new ContractValidationException("Invalid evidence.source: " + ev.getSource());
                 }
+                if (ev.getClaimId() != null && (ev.getClaimId().isBlank() || ev.getClaimId().length() > 64)) {
+                    throw new ContractValidationException("evidence.claim_id must be omitted or 1 to 64 characters");
+                }
+                if (ev.getLabel() != null) {
+                    try {
+                        HitlEnums.HitlDecisionLabel.valueOf(ev.getLabel());
+                    } catch (IllegalArgumentException ex) {
+                        throw new ContractValidationException("Invalid evidence.label: " + ev.getLabel());
+                    }
+                }
+                if (ev.getReason() != null && ev.getReason().isBlank()) {
+                    throw new ContractValidationException("evidence.reason must be omitted or non-empty");
+                }
                 if (ev.getFieldName() != null && ev.getFieldName().isBlank()) {
                     throw new ContractValidationException("evidence.field_name must be omitted or non-empty");
                 }

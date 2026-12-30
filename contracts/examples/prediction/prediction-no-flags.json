@@ -19,6 +19,8 @@
       "status": "NOT_FLAGGED",
       "evidence": [
         {
+          "claim_id": "C1",
+          "label": "COMPLIANT",
           "source": "transcript_text",
           "text": "Bạn có thể đặt lịch tư vấn vật lý trị liệu tại Phòng khám Phục hồi Vận động Mẫu."
         }

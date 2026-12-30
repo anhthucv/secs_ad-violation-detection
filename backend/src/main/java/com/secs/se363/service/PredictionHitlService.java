@@ -19,13 +19,20 @@ import com.secs.se363.repository.HitlAuditLogRepository;
 import com.secs.se363.repository.HitlReviewRepository;
 import com.secs.se363.repository.PredictionEventRepository;
 import com.secs.se363.validation.PredictionContractValidator;
+import jakarta.persistence.criteria.Predicate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -127,13 +134,34 @@ public class PredictionHitlService {
         int size
     ) {
         String cleanPostId = (postId == null || postId.isBlank()) ? null : postId.trim();
-        Page<PredictionEventEntity> events = eventRepository.searchEvents(
-            triageStatus,
-            reviewState,
-            cleanPostId,
-            queueOnly,
-            PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)))
+        Specification<PredictionEventEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (triageStatus != null) {
+                predicates.add(cb.equal(root.get("overallTriageStatus"), triageStatus));
+            }
+            if (reviewState != null) {
+                predicates.add(cb.equal(root.get("reviewState"), reviewState));
+            }
+            if (cleanPostId != null) {
+                String pattern = "%" + cleanPostId.toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.like(cb.lower(root.get("postId")), pattern));
+            }
+            if (queueOnly) {
+                predicates.add(
+                    root.get("overallTriageStatus").in(
+                        HitlEnums.TriageStatus.FLAGGED,
+                        HitlEnums.TriageStatus.INDETERMINATE
+                    )
+                );
+            }
+            return predicates.isEmpty() ? cb.conjunction() : cb.and(predicates.toArray(new Predicate[0]));
+        };
+        PageRequest pageable = PageRequest.of(
+            Math.max(0, page),
+            Math.min(100, Math.max(1, size)),
+            Sort.by(Sort.Order.desc("processedAt"), Sort.Order.desc("id"))
         );
+        Page<PredictionEventEntity> events = eventRepository.findAll(spec, pageable);
         return events.map(this::toEventResponse);
     }
 
@@ -182,7 +210,7 @@ public class PredictionHitlService {
         review.setReviewerId(req.getReviewerId().trim());
 
         HitlReviewEntity saved = reviewRepository.save(review);
-        event.setReviewState(HitlEnums.ReviewState.REVIEWED);
+        event.setReviewState(reviewStateAfterReview(event));
         eventRepository.save(event);
 
         recordAudit(
@@ -314,6 +342,25 @@ public class PredictionHitlService {
             return HitlEnums.TriageStatus.ERROR;
         }
         return HitlEnums.TriageStatus.NOT_FLAGGED;
+    }
+
+    /** A post is reviewed once every claim has a review; a review without claim_id covers the whole post. */
+    private HitlEnums.ReviewState reviewStateAfterReview(PredictionEventEntity event) {
+        Set<String> unreviewed = new HashSet<>();
+        for (PredictionCheckEntity check : event.getChecks()) {
+            for (EvidenceDto ev : objectMapper.readValue(check.getEvidenceJson(), EVIDENCE_LIST_TYPE)) {
+                if (ev.getClaimId() != null) {
+                    unreviewed.add(ev.getClaimId());
+                }
+            }
+        }
+        for (HitlReviewEntity r : reviewRepository.findByPredictionEventEventIdOrderByCreatedAtDesc(event.getEventId())) {
+            if (r.getClaimId() == null) {
+                return HitlEnums.ReviewState.REVIEWED;
+            }
+            unreviewed.remove(r.getClaimId());
+        }
+        return unreviewed.isEmpty() ? HitlEnums.ReviewState.REVIEWED : HitlEnums.ReviewState.IN_REVIEW;
     }
 
     private PredictionEventResponse toEventResponse(PredictionEventEntity e) {

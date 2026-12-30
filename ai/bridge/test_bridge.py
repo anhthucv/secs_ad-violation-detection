@@ -181,6 +181,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual((event["source_event_id"], event["replay_run_id"]), ("evt-run-1-1", "run-1"))
         check = next(c for c in event["checks"] if c["type"] == "prohibited_claim")
         self.assertEqual([e["source"] for e in check["evidence"]], ["post_text", "transcript_text"])
+        self.assertEqual([e["claim_id"] for e in check["evidence"]], ["C1", "C2"])
         request = self.predict.requests[0][1]
         self.assertEqual(request["product_category"], run_bridge.guess_category(post(1)["post_text"]))
         self.assertNotEqual(request["product_category"], "khac")

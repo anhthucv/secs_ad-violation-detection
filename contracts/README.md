@@ -38,6 +38,9 @@ Trường tùy chọn được bỏ khỏi JSON khi không có giá trị phù h
 
 | Field | Type | Required / Optional / Conditional | Khi nào có? | Khi nào không có? | Ý nghĩa |
 | --- | --- | --- | --- | --- | --- |
+| `evidence[].claim_id` | Chuỗi 1 đến 64 ký tự | Optional | Khi bằng chứng là một claim đã được mô hình chấm. | Khi bằng chứng không gắn với claim nào. | Mã claim trong bài để người duyệt chọn đúng claim, ví dụ `C1`. |
+| `evidence[].label` | Một trong sáu nhãn claim | Optional | Khi có `claim_id`. | Khi chưa có nhãn riêng cho claim. | Nhãn hệ thống chấm cho claim. Một check có thể chứa cả claim hợp lệ, nên đọc trường này để biết claim nào vi phạm, ví dụ `COMPLIANT`. |
+| `evidence[].reason` | Chuỗi không rỗng | Optional | Khi có lý do cho riêng claim. | Khi không có lý do riêng. | Lý do của riêng claim, ví dụ `Nói sản phẩm chữa khỏi bệnh.` |
 | `evidence[].source` | Chuỗi `post_text`, `ocr_text`, `transcript_text`, `metadata` hoặc `external_reference` | Required | Mỗi phần tử bằng chứng | — | Nguồn AI Worker ghi nhận, lần lượt là văn bản bài đăng, văn bản OCR, bản chép lời, metadata hoặc nguồn ngoài. Ví dụ `ocr_text`. |
 | `evidence[].text` | Chuỗi không rỗng | Required | Mỗi phần tử bằng chứng | — | Đoạn trích hoặc mô tả từ nguồn đã ghi, ví dụ `Túi chịu được mọi tải trọng, không bao giờ rách.` |
 | `evidence[].reference_url` | Chuỗi URI tuyệt đối | Optional | Khi có địa chỉ của nguồn tham chiếu ngoài mà AI Worker đã dùng. | Khi chỉ trích từ bài đăng hoặc khi nguồn đối chiếu không có URI đã biết. | Địa chỉ để truy vết nguồn, ví dụ `https://registry.example/shops/demo-002`. |

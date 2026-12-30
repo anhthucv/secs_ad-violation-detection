@@ -16,6 +16,7 @@ const expectedRejections = {
   'invalid-error-type': ['/error', 'type', { type: 'object' }],
   'invalid-evidence-array-type': ['/checks/0/evidence', 'type', { type: 'array' }],
   'invalid-evidence-item-type': ['/checks/0/evidence/0', 'type', { type: 'object' }],
+  'invalid-evidence-label': ['/checks/0/evidence/0/label', 'enum'],
   'invalid-evidence-source': ['/checks/0/evidence/0/source', 'enum'],
   'invalid-field-name-type': ['/checks/0/evidence/0/field_name', 'type', { type: 'string' }],
   'invalid-inference-status': ['/inference_status', 'enum'],

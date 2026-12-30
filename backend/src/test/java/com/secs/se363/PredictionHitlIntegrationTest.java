@@ -157,6 +157,39 @@ class PredictionHitlIntegrationTest {
     }
 
     @Test
+    void postStaysInReviewUntilEveryClaimIsReviewed() throws Exception {
+        String event = """
+            {
+              "schema_version": "0.1.0", "event_id": "claims-001", "source_event_id": "evt-1", "post_id": "post-1",
+              "replay_run_id": "run-1", "inference_status": "SUCCESS", "processed_at": "2026-12-18T10:00:00Z",
+              "checks": [
+                { "type": "metadata_mismatch", "status": "NOT_FLAGGED", "evidence": [] },
+                { "type": "exaggerated_claim", "status": "NOT_FLAGGED", "evidence": [] },
+                { "type": "prohibited_claim", "status": "FLAGGED", "evidence": [
+                  { "source": "post_text", "text": "Chua khoi", "claim_id": "C1", "label": "PROHIBITED_MEDICAL_CLAIM", "reason": "r" },
+                  { "source": "post_text", "text": "Vi cam", "claim_id": "C2", "label": "COMPLIANT" } ] }
+              ]
+            }
+            """;
+        mockMvc.perform(post("/api/v1/predictions").contentType(MediaType.APPLICATION_JSON)
+                .content(event.replace("\"COMPLIANT\"", "\"OK\"")))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/predictions").contentType(MediaType.APPLICATION_JSON).content(event))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.checks[2].evidence[0].claim_id").value("C1"))
+            .andExpect(jsonPath("$.checks[2].evidence[1].label").value("COMPLIANT"));
+
+        String[][] steps = { { "C1", "IN_REVIEW" }, { "C1", "IN_REVIEW" }, { "C2", "REVIEWED" } };
+        for (String[] step : steps) {
+            mockMvc.perform(post("/api/v1/predictions/claims-001/reviews").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"claim_id\":\"" + step[0] + "\",\"decision_label\":\"COMPLIANT\",\"reviewer_id\":\"P\"}"))
+                .andExpect(status().isCreated());
+            mockMvc.perform(get("/api/v1/predictions/claims-001"))
+                .andExpect(jsonPath("$.review_state").value(step[1]));
+        }
+    }
+
+    @Test
     void rejectsInvalidPredictionContractsWithBadRequest() throws Exception {
         String wrongSchema = readContractExample("prediction-no-flags.json").replace("\"0.1.0\"", "\"0.2.0\"");
         mockMvc.perform(post("/api/v1/predictions").contentType(MediaType.APPLICATION_JSON).content(wrongSchema))

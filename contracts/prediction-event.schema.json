@@ -248,6 +248,28 @@
       "additionalProperties": false,
       "required": ["source", "text"],
       "properties": {
+        "claim_id": {
+          "description": "Tùy chọn. Mã claim trong bài, ví dụ C1, để người duyệt chọn đúng claim cần gán nhãn. Có khi bằng chứng là một claim đã được mô hình chấm.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "label": {
+          "description": "Tùy chọn. Nhãn hệ thống chấm cho riêng claim này. Check có thể chứa cả claim hợp lệ, nên đọc label để biết claim nào vi phạm.",
+          "type": "string",
+          "enum": [
+            "COMPLIANT",
+            "PROHIBITED_MEDICAL_CLAIM",
+            "EXAGGERATED_ABSOLUTE_CLAIM",
+            "MISLEADING_AUTHORITY_ENDORSEMENT",
+            "METADATA_MISMATCH_OR_UNVERIFIED_REG",
+            "NEI"
+          ]
+        },
+        "reason": {
+          "description": "Tùy chọn. Lý do của riêng claim này.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyString" }]
+        },
         "source": {
           "description": "Bắt buộc. post_text trích từ văn bản bài nguồn. ocr_text lấy từ ảnh hoặc khung hình video nguồn. transcript_text lấy từ bản chép lời video nguồn. metadata lấy từ metadata liên quan. external_reference lấy từ nguồn đối chiếu bên ngoài.",
           "type": "string",
