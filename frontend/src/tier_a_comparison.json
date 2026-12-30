@@ -1,0 +1,594 @@
+{
+  "groups": [
+    {
+      "group": "phobert_3seed",
+      "n_runs": 3,
+      "model_name": "vinai/phobert-base-v2",
+      "seeds": [
+        null,
+        null,
+        null
+      ],
+      "stats": {
+        "dev_roc_auc": {
+          "mean": 0.899921,
+          "std": 0.001764
+        },
+        "test_roc_auc": {
+          "mean": 0.889293,
+          "std": 0.008279
+        },
+        "threshold_tau": {
+          "mean": 0.02666,
+          "std": 0.024798
+        },
+        "dev_recall": {
+          "mean": 0.952381,
+          "std": 0.0
+        },
+        "dev_tier_a_resolved_rate": {
+          "mean": 0.369885,
+          "std": 0.006777
+        },
+        "test_recall": {
+          "mean": 0.935516,
+          "std": 0.011268
+        },
+        "test_precision": {
+          "mean": 0.56345,
+          "std": 0.009305
+        },
+        "test_f1": {
+          "mean": 0.703246,
+          "std": 0.006917
+        },
+        "test_specificity": {
+          "mean": 0.536756,
+          "std": 0.020329
+        },
+        "test_accuracy": {
+          "mean": 0.692188,
+          "std": 0.010527
+        },
+        "test_tier_a_resolved_rate": {
+          "mean": 0.352668,
+          "std": 0.015346
+        },
+        "test_tier_b_escalation_rate": {
+          "mean": 0.647332,
+          "std": 0.015346
+        }
+      },
+      "best_dev_run": {
+        "run_dir": "ai/checkpoints/gold1000_stage5/phobert_seed2026",
+        "model_name": "vinai/phobert-base-v2",
+        "segmentation": "vncorenlp",
+        "seed": null,
+        "achieved_target_on_dev": true,
+        "threshold_tau": 0.055,
+        "dev_roc_auc": 0.901824,
+        "test_roc_auc": 0.890625,
+        "dev_recall": 0.952381,
+        "dev_precision": 0.572519,
+        "dev_f1": 0.715137,
+        "dev_tier_a_resolved_rate": 0.375447,
+        "dev_tier_b_escalation_rate": 0.624553,
+        "test_recall": 0.940476,
+        "test_precision": 0.571429,
+        "test_f1": 0.710911,
+        "test_specificity": 0.54943,
+        "test_accuracy": 0.701856,
+        "test_tier_a_resolved_rate": 0.358469,
+        "test_tier_b_escalation_rate": 0.641531
+      },
+      "runs": [
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/phobert_seed42",
+          "model_name": "vinai/phobert-base-v2",
+          "segmentation": "vncorenlp",
+          "seed": null,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.008949,
+          "dev_roc_auc": 0.89834,
+          "test_roc_auc": 0.880429,
+          "dev_recall": 0.952381,
+          "dev_precision": 0.56926,
+          "dev_f1": 0.712589,
+          "dev_tier_a_resolved_rate": 0.371871,
+          "dev_tier_b_escalation_rate": 0.628129,
+          "test_recall": 0.922619,
+          "test_precision": 0.565693,
+          "test_f1": 0.701357,
+          "test_specificity": 0.547529,
+          "test_accuracy": 0.693735,
+          "test_tier_a_resolved_rate": 0.364269,
+          "test_tier_b_escalation_rate": 0.635731
+        },
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/phobert_seed100",
+          "model_name": "vinai/phobert-base-v2",
+          "segmentation": "vncorenlp",
+          "seed": null,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.01603,
+          "dev_roc_auc": 0.8996,
+          "test_roc_auc": 0.896826,
+          "dev_recall": 0.952381,
+          "dev_precision": 0.560748,
+          "dev_f1": 0.705882,
+          "dev_tier_a_resolved_rate": 0.362336,
+          "dev_tier_b_escalation_rate": 0.637664,
+          "test_recall": 0.943452,
+          "test_precision": 0.553229,
+          "test_f1": 0.69747,
+          "test_specificity": 0.513308,
+          "test_accuracy": 0.680974,
+          "test_tier_a_resolved_rate": 0.335267,
+          "test_tier_b_escalation_rate": 0.664733
+        },
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/phobert_seed2026",
+          "model_name": "vinai/phobert-base-v2",
+          "segmentation": "vncorenlp",
+          "seed": null,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.055,
+          "dev_roc_auc": 0.901824,
+          "test_roc_auc": 0.890625,
+          "dev_recall": 0.952381,
+          "dev_precision": 0.572519,
+          "dev_f1": 0.715137,
+          "dev_tier_a_resolved_rate": 0.375447,
+          "dev_tier_b_escalation_rate": 0.624553,
+          "test_recall": 0.940476,
+          "test_precision": 0.571429,
+          "test_f1": 0.710911,
+          "test_specificity": 0.54943,
+          "test_accuracy": 0.701856,
+          "test_tier_a_resolved_rate": 0.358469,
+          "test_tier_b_escalation_rate": 0.641531
+        }
+      ]
+    },
+    {
+      "group": "alt_uitnlp_visobert",
+      "n_runs": 1,
+      "model_name": "uitnlp/visobert",
+      "seeds": [
+        null
+      ],
+      "stats": {
+        "dev_roc_auc": {
+          "mean": 0.873301,
+          "std": 0.0
+        },
+        "test_roc_auc": {
+          "mean": 0.868779,
+          "std": 0.0
+        },
+        "threshold_tau": {
+          "mean": 0.010004,
+          "std": 0.0
+        },
+        "dev_recall": {
+          "mean": 0.952381,
+          "std": 0.0
+        },
+        "dev_tier_a_resolved_rate": {
+          "mean": 0.334923,
+          "std": 0.0
+        },
+        "test_recall": {
+          "mean": 0.9375,
+          "std": 0.0
+        },
+        "test_precision": {
+          "mean": 0.544041,
+          "std": 0.0
+        },
+        "test_f1": {
+          "mean": 0.688525,
+          "std": 0.0
+        },
+        "test_specificity": {
+          "mean": 0.498099,
+          "std": 0.0
+        },
+        "test_accuracy": {
+          "mean": 0.669374,
+          "std": 0.0
+        },
+        "test_tier_a_resolved_rate": {
+          "mean": 0.328306,
+          "std": 0.0
+        },
+        "test_tier_b_escalation_rate": {
+          "mean": 0.671694,
+          "std": 0.0
+        }
+      },
+      "best_dev_run": {
+        "run_dir": "ai/checkpoints/gold1000_stage5/alt_uitnlp_visobert_seed42",
+        "model_name": "uitnlp/visobert",
+        "segmentation": "identity",
+        "seed": null,
+        "achieved_target_on_dev": true,
+        "threshold_tau": 0.010004,
+        "dev_roc_auc": 0.873301,
+        "test_roc_auc": 0.868779,
+        "dev_recall": 0.952381,
+        "dev_precision": 0.537634,
+        "dev_f1": 0.687285,
+        "dev_tier_a_resolved_rate": 0.334923,
+        "dev_tier_b_escalation_rate": 0.665077,
+        "test_recall": 0.9375,
+        "test_precision": 0.544041,
+        "test_f1": 0.688525,
+        "test_specificity": 0.498099,
+        "test_accuracy": 0.669374,
+        "test_tier_a_resolved_rate": 0.328306,
+        "test_tier_b_escalation_rate": 0.671694
+      },
+      "runs": [
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/alt_uitnlp_visobert_seed42",
+          "model_name": "uitnlp/visobert",
+          "segmentation": "identity",
+          "seed": null,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.010004,
+          "dev_roc_auc": 0.873301,
+          "test_roc_auc": 0.868779,
+          "dev_recall": 0.952381,
+          "dev_precision": 0.537634,
+          "dev_f1": 0.687285,
+          "dev_tier_a_resolved_rate": 0.334923,
+          "dev_tier_b_escalation_rate": 0.665077,
+          "test_recall": 0.9375,
+          "test_precision": 0.544041,
+          "test_f1": 0.688525,
+          "test_specificity": 0.498099,
+          "test_accuracy": 0.669374,
+          "test_tier_a_resolved_rate": 0.328306,
+          "test_tier_b_escalation_rate": 0.671694
+        }
+      ]
+    },
+    {
+      "group": "tfidf_svm",
+      "n_runs": 1,
+      "model_name": "tfidf-svm",
+      "seeds": [
+        42
+      ],
+      "stats": {
+        "dev_roc_auc": {
+          "mean": 0.868514,
+          "std": 0.0
+        },
+        "test_roc_auc": {
+          "mean": 0.848438,
+          "std": 0.0
+        },
+        "threshold_tau": {
+          "mean": 0.180867,
+          "std": 0.0
+        },
+        "dev_recall": {
+          "mean": 0.952381,
+          "std": 0.0
+        },
+        "dev_tier_a_resolved_rate": {
+          "mean": 0.32062,
+          "std": 0.0
+        },
+        "test_recall": {
+          "mean": 0.928571,
+          "std": 0.0
+        },
+        "test_precision": {
+          "mean": 0.527919,
+          "std": 0.0
+        },
+        "test_f1": {
+          "mean": 0.673139,
+          "std": 0.0
+        },
+        "test_specificity": {
+          "mean": 0.469582,
+          "std": 0.0
+        },
+        "test_accuracy": {
+          "mean": 0.648492,
+          "std": 0.0
+        },
+        "test_tier_a_resolved_rate": {
+          "mean": 0.314385,
+          "std": 0.0
+        },
+        "test_tier_b_escalation_rate": {
+          "mean": 0.685615,
+          "std": 0.0
+        }
+      },
+      "best_dev_run": {
+        "run_dir": "ai/checkpoints/gold1000_stage5/tfidf_svm",
+        "model_name": "tfidf-svm",
+        "segmentation": "identity",
+        "seed": 42,
+        "achieved_target_on_dev": true,
+        "threshold_tau": 0.180867,
+        "dev_roc_auc": 0.868514,
+        "test_roc_auc": 0.848438,
+        "dev_recall": 0.952381,
+        "dev_precision": 0.526316,
+        "dev_f1": 0.677966,
+        "dev_tier_a_resolved_rate": 0.32062,
+        "dev_tier_b_escalation_rate": 0.67938,
+        "test_recall": 0.928571,
+        "test_precision": 0.527919,
+        "test_f1": 0.673139,
+        "test_specificity": 0.469582,
+        "test_accuracy": 0.648492,
+        "test_tier_a_resolved_rate": 0.314385,
+        "test_tier_b_escalation_rate": 0.685615
+      },
+      "runs": [
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/tfidf_svm",
+          "model_name": "tfidf-svm",
+          "segmentation": "identity",
+          "seed": 42,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.180867,
+          "dev_roc_auc": 0.868514,
+          "test_roc_auc": 0.848438,
+          "dev_recall": 0.952381,
+          "dev_precision": 0.526316,
+          "dev_f1": 0.677966,
+          "dev_tier_a_resolved_rate": 0.32062,
+          "dev_tier_b_escalation_rate": 0.67938,
+          "test_recall": 0.928571,
+          "test_precision": 0.527919,
+          "test_f1": 0.673139,
+          "test_specificity": 0.469582,
+          "test_accuracy": 0.648492,
+          "test_tier_a_resolved_rate": 0.314385,
+          "test_tier_b_escalation_rate": 0.685615
+        }
+      ]
+    },
+    {
+      "group": "tfidf_logreg",
+      "n_runs": 1,
+      "model_name": "tfidf-logreg",
+      "seeds": [
+        42
+      ],
+      "stats": {
+        "dev_roc_auc": {
+          "mean": 0.865201,
+          "std": 0.0
+        },
+        "test_roc_auc": {
+          "mean": 0.847255,
+          "std": 0.0
+        },
+        "threshold_tau": {
+          "mean": 0.13,
+          "std": 0.0
+        },
+        "dev_recall": {
+          "mean": 0.952381,
+          "std": 0.0
+        },
+        "dev_tier_a_resolved_rate": {
+          "mean": 0.321812,
+          "std": 0.0
+        },
+        "test_recall": {
+          "mean": 0.925595,
+          "std": 0.0
+        },
+        "test_precision": {
+          "mean": 0.522689,
+          "std": 0.0
+        },
+        "test_f1": {
+          "mean": 0.668099,
+          "std": 0.0
+        },
+        "test_specificity": {
+          "mean": 0.460076,
+          "std": 0.0
+        },
+        "test_accuracy": {
+          "mean": 0.641531,
+          "std": 0.0
+        },
+        "test_tier_a_resolved_rate": {
+          "mean": 0.309745,
+          "std": 0.0
+        },
+        "test_tier_b_escalation_rate": {
+          "mean": 0.690255,
+          "std": 0.0
+        }
+      },
+      "best_dev_run": {
+        "run_dir": "ai/checkpoints/gold1000_stage5/tfidf_logreg",
+        "model_name": "tfidf-logreg",
+        "segmentation": "identity",
+        "seed": 42,
+        "achieved_target_on_dev": true,
+        "threshold_tau": 0.13,
+        "dev_roc_auc": 0.865201,
+        "test_roc_auc": 0.847255,
+        "dev_recall": 0.952381,
+        "dev_precision": 0.527241,
+        "dev_f1": 0.678733,
+        "dev_tier_a_resolved_rate": 0.321812,
+        "dev_tier_b_escalation_rate": 0.678188,
+        "test_recall": 0.925595,
+        "test_precision": 0.522689,
+        "test_f1": 0.668099,
+        "test_specificity": 0.460076,
+        "test_accuracy": 0.641531,
+        "test_tier_a_resolved_rate": 0.309745,
+        "test_tier_b_escalation_rate": 0.690255
+      },
+      "runs": [
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/tfidf_logreg",
+          "model_name": "tfidf-logreg",
+          "segmentation": "identity",
+          "seed": 42,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.13,
+          "dev_roc_auc": 0.865201,
+          "test_roc_auc": 0.847255,
+          "dev_recall": 0.952381,
+          "dev_precision": 0.527241,
+          "dev_f1": 0.678733,
+          "dev_tier_a_resolved_rate": 0.321812,
+          "dev_tier_b_escalation_rate": 0.678188,
+          "test_recall": 0.925595,
+          "test_precision": 0.522689,
+          "test_f1": 0.668099,
+          "test_specificity": 0.460076,
+          "test_accuracy": 0.641531,
+          "test_tier_a_resolved_rate": 0.309745,
+          "test_tier_b_escalation_rate": 0.690255
+        }
+      ]
+    },
+    {
+      "group": "post_phobert_b2",
+      "n_runs": 1,
+      "model_name": "vinai/phobert-base-v2",
+      "seeds": [
+        42
+      ],
+      "stats": {
+        "dev_roc_auc": {
+          "mean": 0.912375,
+          "std": 0.0
+        },
+        "test_roc_auc": {
+          "mean": 0.743961,
+          "std": 0.0
+        },
+        "threshold_tau": {
+          "mean": 0.357007,
+          "std": 0.0
+        },
+        "dev_recall": {
+          "mean": 0.953846,
+          "std": 0.0
+        },
+        "dev_tier_a_resolved_rate": {
+          "mean": 0.147727,
+          "std": 0.0
+        },
+        "test_recall": {
+          "mean": 0.884058,
+          "std": 0.0
+        },
+        "test_precision": {
+          "mean": 0.847222,
+          "std": 0.0
+        },
+        "test_f1": {
+          "mean": 0.865248,
+          "std": 0.0
+        },
+        "test_specificity": {
+          "mean": 0.388889,
+          "std": 0.0
+        },
+        "test_accuracy": {
+          "mean": 0.781609,
+          "std": 0.0
+        },
+        "test_tier_a_resolved_rate": {
+          "mean": 0.172414,
+          "std": 0.0
+        },
+        "test_tier_b_escalation_rate": {
+          "mean": 0.827586,
+          "std": 0.0
+        }
+      },
+      "best_dev_run": {
+        "run_dir": "ai/checkpoints/gold1000_stage5/post_phobert_b2_seed42",
+        "model_name": "vinai/phobert-base-v2",
+        "segmentation": "vncorenlp",
+        "seed": 42,
+        "achieved_target_on_dev": true,
+        "threshold_tau": 0.357007,
+        "dev_roc_auc": 0.912375,
+        "test_roc_auc": 0.743961,
+        "dev_recall": 0.953846,
+        "dev_precision": 0.826667,
+        "dev_f1": 0.885714,
+        "dev_tier_a_resolved_rate": 0.147727,
+        "dev_tier_b_escalation_rate": 0.852273,
+        "test_recall": 0.884058,
+        "test_precision": 0.847222,
+        "test_f1": 0.865248,
+        "test_specificity": 0.388889,
+        "test_accuracy": 0.781609,
+        "test_tier_a_resolved_rate": 0.172414,
+        "test_tier_b_escalation_rate": 0.827586
+      },
+      "runs": [
+        {
+          "run_dir": "ai/checkpoints/gold1000_stage5/post_phobert_b2_seed42",
+          "model_name": "vinai/phobert-base-v2",
+          "segmentation": "vncorenlp",
+          "seed": 42,
+          "achieved_target_on_dev": true,
+          "threshold_tau": 0.357007,
+          "dev_roc_auc": 0.912375,
+          "test_roc_auc": 0.743961,
+          "dev_recall": 0.953846,
+          "dev_precision": 0.826667,
+          "dev_f1": 0.885714,
+          "dev_tier_a_resolved_rate": 0.147727,
+          "dev_tier_b_escalation_rate": 0.852273,
+          "test_recall": 0.884058,
+          "test_precision": 0.847222,
+          "test_f1": 0.865248,
+          "test_specificity": 0.388889,
+          "test_accuracy": 0.781609,
+          "test_tier_a_resolved_rate": 0.172414,
+          "test_tier_b_escalation_rate": 0.827586
+        }
+      ]
+    }
+  ],
+  "select_best_group": "phobert_3seed",
+  "best_checkpoint_dir": "ai/checkpoints/gold1000_stage5/phobert_seed2026",
+  "best_checkpoint_info": {
+    "run_dir": "ai/checkpoints/gold1000_stage5/phobert_seed2026",
+    "model_name": "vinai/phobert-base-v2",
+    "segmentation": "vncorenlp",
+    "seed": null,
+    "achieved_target_on_dev": true,
+    "threshold_tau": 0.055,
+    "dev_roc_auc": 0.901824,
+    "test_roc_auc": 0.890625,
+    "dev_recall": 0.952381,
+    "dev_precision": 0.572519,
+    "dev_f1": 0.715137,
+    "dev_tier_a_resolved_rate": 0.375447,
+    "dev_tier_b_escalation_rate": 0.624553,
+    "test_recall": 0.940476,
+    "test_precision": 0.571429,
+    "test_f1": 0.710911,
+    "test_specificity": 0.54943,
+    "test_accuracy": 0.701856,
+    "test_tier_a_resolved_rate": 0.358469,
+    "test_tier_b_escalation_rate": 0.641531
+  }
+}

@@ -1,13 +1,130 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
 export const DECISION_LABELS = [
-  { value: 'PROHIBITED_MEDICAL_CLAIM', label: 'PROHIBITED_MEDICAL_CLAIM — Gán công dụng chữa bệnh như thuốc' },
-  { value: 'EXAGGERATED_ABSOLUTE_CLAIM', label: 'EXAGGERATED_ABSOLUTE_CLAIM — Phóng đại / tuyệt đối hóa' },
-  { value: 'MISLEADING_AUTHORITY_ENDORSEMENT', label: 'MISLEADING_AUTHORITY_ENDORSEMENT — Mượn danh bác sĩ / cơ quan' },
-  { value: 'METADATA_MISMATCH_OR_UNVERIFIED_REG', label: 'METADATA_MISMATCH_OR_UNVERIFIED_REG — Sai lệch hồ sơ / ĐKSP' },
-  { value: 'COMPLIANT', label: 'COMPLIANT — Hợp lệ đúng quy định' },
-  { value: 'NEI', label: 'NEI — Thiếu thông tin cần đối chiếu thêm' },
+  { value: 'PROHIBITED_MEDICAL_CLAIM', label: 'Y tế bị cấm', hint: 'Nói sản phẩm chữa bệnh như thuốc' },
+  { value: 'EXAGGERATED_ABSOLUTE_CLAIM', label: 'Phóng đại', hint: 'Tuyệt đối hóa, hứa kết quả' },
+  { value: 'MISLEADING_AUTHORITY_ENDORSEMENT', label: 'Mượn uy tín', hint: 'Bác sĩ, cơ quan y tế, người bệnh' },
+  { value: 'METADATA_MISMATCH_OR_UNVERIFIED_REG', label: 'Sai hồ sơ', hint: 'Thông tin hoặc số công bố mâu thuẫn' },
+  { value: 'COMPLIANT', label: 'Hợp lệ', hint: 'Đúng quy định' },
+  { value: 'NEI', label: 'Chưa đủ thông tin', hint: 'Cần thêm hồ sơ mới kết luận được' },
 ]
+
+export const TRIAGE_LABELS = {
+  FLAGGED: 'Nghi vi phạm',
+  INDETERMINATE: 'Thiếu thông tin',
+  NOT_FLAGGED: 'Không thấy vi phạm',
+  ERROR: 'Lỗi xử lý',
+}
+
+export const REVIEW_LABELS = {
+  PENDING_REVIEW: 'Chờ duyệt',
+  IN_REVIEW: 'Đang duyệt',
+  REVIEWED: 'Đã duyệt',
+  AUTO_CLEARED: 'Tự động cho qua',
+}
+
+export const CHECK_LABELS = {
+  metadata_mismatch: 'Thông tin sản phẩm',
+  prohibited_claim: 'Tuyên bố bị cấm',
+  exaggerated_claim: 'Phóng đại công dụng',
+}
+
+export const SOURCE_LABELS = {
+  post_text: 'Bài viết',
+  ocr_text: 'Chữ trong ảnh',
+  transcript_text: 'Lời thoại',
+  metadata: 'Thông tin sản phẩm',
+  external_reference: 'Nguồn đối chiếu',
+}
+
+const PLATFORM_LABELS = { facebookads: 'Quảng cáo Facebook', facebook: 'Facebook', tiki: 'Tiki' }
+
+const LAW_NAMES = {
+  'luat-qc': 'Luật Quảng cáo',
+  'nd-15-2018': 'Nghị định 15/2018',
+  'nd-342-2025': 'Nghị định 342/2025',
+  'nd-87-2026': 'Nghị định 87/2026',
+  'tt-06-2011-byt': 'Thông tư 06/2011',
+}
+
+export const platformOf = (postId) => {
+  const key = postId.split(':', 1)[0]
+  return PLATFORM_LABELS[key] || key
+}
+
+/** `nd-342-2025:d4:k1` -> { name: 'Nghị định 342/2025', article: 'Điều 4 khoản 1' }; anything else stays as written. */
+export function formatLaw(ref) {
+  const [doc, article, clause, point] = ref.split(':')
+  if (!LAW_NAMES[doc] || !/^d\d/.test(article || '')) return { name: ref, article: '' }
+  const parts = [`Điều ${article.slice(1)}`]
+  if (clause) parts.push(`khoản ${clause.slice(1)}`)
+  if (point) parts.push(`điểm ${point}`)
+  return { name: LAW_NAMES[doc], article: parts.join(' ') }
+}
+
+const systemVerdict = { FLAGGED: 'violation', INDETERMINATE: 'nei', NOT_FLAGGED: 'ok' }
+
+/** A post is a violation if any claim is; only the newest review of each claim counts (reviews come newest first). */
+function reviewerVerdict(reviews) {
+  const latest = new Map()
+  for (const r of reviews) if (!latest.has(r.claim_id)) latest.set(r.claim_id, r.decision_label)
+  const labels = [...latest.values()]
+  if (labels.some((l) => l !== 'COMPLIANT' && l !== 'NEI')) return 'violation'
+  return labels.includes('NEI') ? 'nei' : 'ok'
+}
+
+const LABEL_STATUS = { COMPLIANT: 'NOT_FLAGGED', NEI: 'INDETERMINATE' }
+
+/** Every claim of a post in reading order. Events stored before claims had ids give `id: null`. */
+export function claimsOf(event) {
+  const claims = (event.checks || []).flatMap((chk) =>
+    (chk.evidence || []).map((ev, i) => ({
+      id: ev.claim_id || null,
+      text: ev.text,
+      source: SOURCE_LABELS[ev.source] || ev.source,
+      law: ev.regulation_reference || null,
+      verdict: DECISION_LABELS.find((d) => d.value === ev.label)?.label || CHECK_LABELS[chk.check_type || chk.type],
+      status: ev.label ? LABEL_STATUS[ev.label] || 'FLAGGED' : chk.status,
+      // the check-level reason covers all its claims, so older events show it once
+      reason: ev.claim_id ? ev.reason : i === 0 ? chk.reason : null,
+      review: (ev.claim_id && event.reviews?.find((r) => r.claim_id === ev.claim_id)) || null,
+    })),
+  )
+  return claims.sort((a, b) => (a.id || '').localeCompare(b.id || '', 'en', { numeric: true }))
+}
+
+const percentile = (sorted, p) => (sorted.length ? sorted[Math.ceil(p * sorted.length) - 1] : null)
+
+export function summarizeEvents(events) {
+  const platforms = {}
+  const days = {}
+  const checks = {}
+  const sources = {}
+  const agreement = { same: 0, total: 0 }
+  for (const ev of events) {
+    const flagged = ev.overall_triage_status === 'FLAGGED'
+    const day = new Date(ev.processed_at).toLocaleDateString('sv-SE') // local date as YYYY-MM-DD, so it sorts
+    for (const [group, key] of [[platforms, platformOf(ev.post_id)], [days, day]]) {
+      group[key] ??= { total: 0, flagged: 0 }
+      group[key].total += 1
+      if (flagged) group[key].flagged += 1
+    }
+    for (const chk of ev.checks || []) {
+      if (chk.status !== 'FLAGGED') continue
+      const type = chk.check_type || chk.type
+      checks[type] = (checks[type] || 0) + 1
+      for (const e of chk.evidence || []) {
+        if (!LABEL_STATUS[e.label]) sources[e.source] = (sources[e.source] || 0) + 1
+      }
+    }
+    if (ev.review_state === 'REVIEWED' && ev.reviews?.length && systemVerdict[ev.overall_triage_status]) {
+      agreement.total += 1
+      if (reviewerVerdict(ev.reviews) === systemVerdict[ev.overall_triage_status]) agreement.same += 1
+    }
+  }
+  const latency = events.map((e) => e.processing_time_ms).filter((ms) => ms != null).sort((a, b) => a - b)
+  return { platforms, days, checks, sources, agreement, p50: percentile(latency, 0.5), p95: percentile(latency, 0.95) }
+}
 
 export const DEMO_PREDICTION_PAYLOADS = [
   {
@@ -33,14 +150,26 @@ export const DEMO_PREDICTION_PAYLOADS = [
         confidence: 0.94,
         evidence: [
           {
+            claim_id: 'C1',
+            label: 'PROHIBITED_MEDICAL_CLAIM',
+            reason: 'Nói dịch vụ chăm sóc da trị dứt điểm bệnh da liễu.',
             source: 'post_text',
             text: 'DỨT ĐIỂM MỤN LƯNG VIÊM NGỨA, DÀY SỪNG NANG LÔNG LÂU NĂM bằng công nghệ Matrixlight.',
             regulation_reference: 'nd-342-2025:d4:k1',
           },
           {
+            claim_id: 'C3',
+            label: 'PROHIBITED_MEDICAL_CLAIM',
+            reason: 'Nói chữa khỏi hẳn viêm nang lông.',
             source: 'ocr_text',
             text: 'Dứt điểm viêm nang lông',
             regulation_reference: 'nd-87-2026:d70:k2',
+          },
+          {
+            claim_id: 'C4',
+            label: 'COMPLIANT',
+            source: 'post_text',
+            text: 'Đặt lịch soi da để được tư vấn liệu trình phù hợp.',
           },
         ],
         reason: 'Quảng cáo sản phẩm chăm sóc da dùng từ ngữ điều trị dứt điểm bệnh lý da liễu.',
@@ -51,6 +180,9 @@ export const DEMO_PREDICTION_PAYLOADS = [
         confidence: 0.89,
         evidence: [
           {
+            claim_id: 'C2',
+            label: 'EXAGGERATED_ABSOLUTE_CLAIM',
+            reason: 'Tự nhận "lớn nhất Việt Nam" và cam kết hiệu quả nhưng không kèm tài liệu chứng minh.',
             source: 'post_text',
             text: 'Đơn vị điều trị viêm nang lông lớn nhất Việt Nam — Cam kết hiệu quả bằng văn bản.',
             regulation_reference: 'luat-qc:d8:k11',
@@ -77,6 +209,9 @@ export const DEMO_PREDICTION_PAYLOADS = [
         confidence: 0.91,
         evidence: [
           {
+            claim_id: 'C1',
+            label: 'METADATA_MISMATCH_OR_UNVERIFIED_REG',
+            reason: 'Hàm lượng hoạt chất ở tiêu đề và bảng thành phần không khớp.',
             source: 'metadata',
             field_name: 'post_text',
             text: 'Tiêu đề ghi Ketoconazol 2% (Tuýp 10g, tương đương 200mg) nhưng mục thành phần ghi 100mg/10g.',
@@ -116,11 +251,14 @@ export const DEMO_PREDICTION_PAYLOADS = [
         confidence: 0.51,
         evidence: [
           {
+            claim_id: 'C1',
+            label: 'NEI',
+            reason: 'Không đọc rõ số công bố trong ảnh nên chưa kết luận được.',
             source: 'ocr_text',
-            text: 'Ảnh sản phẩm mờ số ĐKSP trên nhãn phụ, cần chuyên viên MLR đối chiếu ảnh gốc MinIO.',
+            text: 'Ảnh sản phẩm mờ số ĐKSP trên nhãn phụ, cần người duyệt đối chiếu ảnh gốc.',
           },
         ],
-        reason: 'Stage 6 Guardrail chuyển sang NEI vì ảnh OCR không đọc rõ số công bố sản phẩm.',
+        reason: 'Không đọc rõ số công bố sản phẩm trong ảnh nên chưa kết luận được.',
       },
       {
         type: 'prohibited_claim',
@@ -159,12 +297,14 @@ export const DEMO_PREDICTION_PAYLOADS = [
         confidence: 0.05,
         evidence: [
           {
+            claim_id: 'C1',
+            label: 'COMPLIANT',
             source: 'ocr_text',
             text: 'Thực phẩm này không phải là thuốc, không có tác dụng thay thế thuốc chữa bệnh.',
             regulation_reference: 'nd-15-2018:d27:k2',
           },
         ],
-        reason: 'Tier-A CPU ONNX chốt hợp lệ (p_flag=0.05 < tau=0.1121), có khuyến cáo bắt buộc.',
+        reason: 'Có câu khuyến cáo bắt buộc, không thấy dấu hiệu vi phạm.',
       },
       {
         type: 'exaggerated_claim',
@@ -194,8 +334,8 @@ export async function fetchStats() {
   return requestJson('/api/v1/stats')
 }
 
-export async function fetchPredictions({ queueOnly = false, triageStatus = '', reviewState = '', postId = '' } = {}) {
-  const params = new URLSearchParams({ page: '0', size: '50', queue_only: String(queueOnly) })
+export async function fetchPredictions({ queueOnly = false, triageStatus = '', reviewState = '', postId = '', size = 50 } = {}) {
+  const params = new URLSearchParams({ page: '0', size: String(size), queue_only: String(queueOnly) })
   if (triageStatus) params.set('triage_status', triageStatus)
   if (reviewState) params.set('review_state', reviewState)
   if (postId) params.set('post_id', postId)
