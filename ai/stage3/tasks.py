@@ -152,6 +152,12 @@ def decompose_claims_sync(
         "claims": claims,
         "claim_latency_ms": elapsed_ms,
     }
+    src_evt_id = str(post.get("source_event_id") or post.get("event_id") or "").strip()
+    if src_evt_id:
+        out["source_event_id"] = src_evt_id
+    replay_id = str(post.get("replay_run_id") or "").strip()
+    if replay_id:
+        out["replay_run_id"] = replay_id
     if vllm_error:
         out["vllm_error"] = vllm_error
     return out

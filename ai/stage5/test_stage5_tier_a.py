@@ -292,6 +292,66 @@ class Stage5TierATests(unittest.TestCase):
             self.assertTrue((out / "model.joblib").is_file())
             self.assertTrue((out / "test_predictions.jsonl").is_file())
 
+    def test_train_tfidf_cli_accepts_lgbm(self):
+        import io
+        from contextlib import redirect_stdout
+        from ai.stage5.train_tfidf import main as tfidf_main
+
+        buf = io.StringIO()
+        with self.assertRaises(SystemExit) as ctx, redirect_stdout(buf):
+            tfidf_main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        help_text = buf.getvalue()
+        self.assertIn("lgbm", help_text)
+        self.assertIn("--lgbm-leaves-grid", help_text)
+        self.assertIn("--lgbm-reg-grid", help_text)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("sklearn") is not None
+        and importlib.util.find_spec("joblib") is not None
+        and importlib.util.find_spec("lightgbm") is not None,
+        "scikit-learn / joblib / lightgbm not installed locally",
+    )
+    def test_train_tfidf_lgbm_end_to_end(self):
+        from ai.stage5.train_tfidf import train_tfidf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def _mk(name, start, n):
+                p = root / name
+                lines = []
+                for i in range(n):
+                    pos = i % 2 == 0
+                    lines.append(json.dumps({
+                        "post_id": f"{name}:{start + i}",
+                        "platform": "facebookads",
+                        "product_category": "tpcn",
+                        "claim_id": "C1",
+                        "claim_text": "Chữa khỏi hoàn toàn tiểu đường" if pos else "Thực phẩm này không phải thuốc",
+                        "label": "PROHIBITED_MEDICAL_CLAIM" if pos else "COMPLIANT",
+                    }, ensure_ascii=False))
+                p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                return p
+
+            tr = _mk("tr.jsonl", 0, 40)
+            dv = _mk("dv.jsonl", 100, 12)
+            te = _mk("te.jsonl", 200, 12)
+            out = root / "out_lgbm"
+            rep = train_tfidf(
+                train_path=tr,
+                dev_path=dv,
+                test_path=te,
+                out_dir=out,
+                classifier="lgbm",
+                lgbm_leaves_grid=[15],
+                lgbm_reg_grid=[1.0],
+            )
+            self.assertEqual(rep["model_name"], "tfidf-lgbm")
+            self.assertIn("best_params", rep)
+            self.assertTrue((out / "model.joblib").is_file())
+            self.assertTrue((out / "test_predictions.jsonl").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

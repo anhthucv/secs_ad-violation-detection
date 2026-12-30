@@ -110,6 +110,8 @@ def build_prediction_event_v010(
         reasons: list[str] = []
         for x in active:
             src = str(x.get("claim_source") or "post_text")
+            if src == "asr_text":
+                src = "transcript_text"
             if src not in _VALID_EVIDENCE_SOURCES:
                 src = "post_text"
             txt = _nfkc_strip(str(x.get("claim_text") or ""))
