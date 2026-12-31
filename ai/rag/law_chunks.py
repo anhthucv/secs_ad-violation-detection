@@ -28,14 +28,20 @@ DOCS = (
      "so_hieu": "Nghị định 342/2025/NĐ-CP", "articles": ("3", "4", "5"),
      "scope": {"4": "my_pham", "5": "thuc_pham"}, "merge": ("3",)},  # Điều 3 là danh mục, khoản chỉ vài chữ
     {"glob": "Nghị định 15_2018*.html", "doc_id": "nd-15-2018", "kind": "nghi_dinh", "effective_from": "2018-02-02",
-     "so_hieu": "Nghị định 15/2018/NĐ-CP", "articles": ("26", "27"), "skip": ("27:4", "27:5"),
-     "scope": {"26": "thuc_pham", "27": "thuc_pham"}},
+     "so_hieu": "Nghị định 15/2018/NĐ-CP", "articles": ("3", "26", "27"), "skip": ("27:4", "27:5"),
+     "clauses": {"3": ("1",)},  # định nghĩa TPBVSK: "giảm nguy cơ mắc bệnh" là công dụng hợp lệ
+     "scope": {"3": "thuc_pham", "26": "thuc_pham", "27": "thuc_pham"}},
     {"glob": "Nghị định 87_2026*.html", "doc_id": "nd-87-2026", "kind": "xu_phat", "effective_from": "2026-05-15",
-     "so_hieu": "Nghị định 87/2026/NĐ-CP", "articles": ("6", "50", "51", "53", "56", "68", "70", "71"),
-     "skip": ("50:1", "56:1"), "scope": {"50:6": "thuc_pham", "70": "my_pham", "71": "thuc_pham"}},
+     "so_hieu": "Nghị định 87/2026/NĐ-CP", "articles": ("6", "50", "51", "53", "56", "68", "69", "70", "71"),
+     # Điều 69 về quảng cáo thuốc, riêng 69:4:a phạt sản phẩm không phải thuốc quảng cáo như thuốc
+     "clauses": {"69": ("4",)}, "skip": ("50:1", "56:1", "69:4:b", "69:4:c", "69:4:d", "69:4:đ", "69:4:e"),
+     "scope": {"50:6": "thuc_pham", "70": "my_pham", "71": "thuc_pham"}},
     {"glob": "Thông tư số 06_2011*.html", "doc_id": "tt-06-2011-byt", "kind": "thong_tu", "effective_from": "2011-04-01",
      "so_hieu": "Thông tư 06/2011/TT-BYT", "articles": ("2",), "scope": {"2": "my_pham"},
      "clauses": {"2": ("1",)}},  # chỉ định nghĩa "sản phẩm mỹ phẩm"
+    {"glob": "Văn bản hợp nhất 39*.html", "doc_id": "luat-duoc", "kind": "luat", "effective_from": "2017-01-01",
+     "so_hieu": "Luật Dược 105/2016/QH13 (VBHN 39/VBHN-VPQH)", "articles": ("6",), "clauses": {"6": ("15",)},
+     "scope": {}},  # cấm quảng cáo sản phẩm không phải thuốc có nội dung phòng bệnh, chữa bệnh
 )
 
 ARTICLE = re.compile(r"^Điều (\d+[a-z]?)\.\s*(.*)$")
