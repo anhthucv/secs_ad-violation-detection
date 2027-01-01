@@ -84,7 +84,7 @@ Căn cứ cần nhớ:
 | Phiếu kiểm nghiệm kèm lời cam kết tuyệt đối | `EXAGGERATED_ABSOLUTE_CLAIM` | *"kiểm nghiệm từ 2 phòng lab Đức, cam kết 0% phụ gia"* |
 | Khoe được bác sĩ, chuyên gia, nhà thuốc, cơ quan y tế tin dùng, cấp phép, xác nhận | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"Bộ Y tế cấp phép"*, *"đáp ứng tiêu chuẩn FDA"*, *"nhiều nhà thuốc tin dùng"* |
 | "Chuẩn y khoa" | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"kem dưỡng ẩm chuẩn y khoa"* |
-| Người dùng kể khỏe lên nhờ sản phẩm | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"nhờ chuyển sang uống trà... mọi thứ cải thiện hơn rất nhiều"* |
+| Người dùng kể khỏe hơn, dễ chịu hơn nhờ sản phẩm. Nếu kể khỏi bệnh, hết bệnh hoặc chỉ số bệnh ổn định thì là `PROHIBITED_MEDICAL_CLAIM` | `MISLEADING_AUTHORITY_ENDORSEMENT` | *"nhờ chuyển sang uống trà... mọi thứ cải thiện hơn rất nhiều"* |
 | Số liệu trong bài tự mâu thuẫn, hoặc nói có đăng ký công bố mà không nêu số | `METADATA_MISMATCH_OR_UNVERIFIED_REG` | *"6 vị thảo dược"* nhưng kể 5, tên ghi 390 viên nhưng mô tả ghi 360 |
 | Số liệu, nghiên cứu, kiểm nghiệm phải có hồ sơ mới biết đúng sai | `NEI` | *"đã được chứng minh lâm sàng"*, *"độ tinh khiết ~99,8%"*, *"gấp 2 lần Trinh nữ hoàng cung"* |
 
