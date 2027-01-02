@@ -1,0 +1,6 @@
+# Separate environment: these versions would break the vLLM install in `se363`.
+# Install torch first, with the CUDA build that matches the driver.
+transformers==5.27.1
+peft==0.22.0
+bitsandbytes==0.51.0
+accelerate

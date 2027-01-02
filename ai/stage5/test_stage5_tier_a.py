@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from ai.stage5.build_qwen_sft import make_sample, select_rows  # noqa: E402
 from ai.stage5.calibration import (  # noqa: E402
     build_calibration_report,
     calibrate_threshold_for_recall,
@@ -27,6 +28,7 @@ from ai.stage5.data import (  # noqa: E402
     assert_no_post_overlap,
     load_claim_split,
 )
+from ai.stage5.train_qwen_lora import parse_answer, score  # noqa: E402
 
 
 class Stage5TierATests(unittest.TestCase):
@@ -164,6 +166,43 @@ class Stage5TierATests(unittest.TestCase):
                 seg = TextSegmenter(mode="vncorenlp", segmenter_dir=seg_dir)
             self.assertEqual(os.getcwd(), before)
             self.assertEqual(seg.segment("Hỗ trợ sức khỏe"), "Hỗ trợ sức khỏe")
+
+
+class QwenLoraDataTests(unittest.TestCase):
+    def _row(self, post, cid, text, label):
+        return {"post_id": post, "claim_id": cid, "claim_text": text, "annotator": label, "product_category": "tieu_hoa"}
+
+    def test_train_never_shares_text_with_other_splits(self):
+        gold = [
+            self._row("a", "1", "Chữa dạ dày", "PROHIBITED_MEDICAL_CLAIM"),
+            self._row("a", "2", "Chữa  DẠ DÀY", "PROHIBITED_MEDICAL_CLAIM"),
+            self._row("a", "3", "Có trong test", "COMPLIANT"),
+            self._row("a", "4", "Hai nhãn", "COMPLIANT"),
+            self._row("a", "5", "Hai nhãn", "NEI"),
+            self._row("a", "6", "Mua ngay", "INVALID_CLAIM"),
+            self._row("d", "1", "Câu dev", "COMPLIANT"),
+            self._row("t", "1", "có trong test", "COMPLIANT"),
+        ]
+        rows = select_rows(gold, {"train": ["a"], "dev": ["d"], "test": ["t"]})
+        self.assertEqual([r["claim_id"] for r in rows["train"]], ["1"])
+        self.assertEqual([r["post_id"] for r in rows["dev"]], ["d"])
+
+    def test_missing_reference_law_replaces_a_distractor_only_in_train(self):
+        texts = {k: f"luật {k}" for k in "xyzg"}
+        row = self._row("a", "1", "Chữa dạ dày, gọi 0912345678", "PROHIBITED_MEDICAL_CLAIM")
+        s = make_sample(row, ["x", "y", "z"], ["CHUA_BENH"], ["g"], texts, train=True)
+        answer = json.loads(s["messages"][-1]["content"])
+        self.assertEqual((len(s["law_ids"]), [s["law_ids"][i - 1] for i in answer["dieu_luat"]]), (3, ["g"]))
+        self.assertNotIn("0912345678", s["messages"][1]["content"])
+        self.assertEqual(make_sample(row, ["x", "y", "z"], [], ["g"], texts, train=False)["law_ids"], ["x", "y", "z"])
+        self.assertIsNone(make_sample(row, ["x"], [], [], texts, train=True))
+
+    def test_score_counts_uncited_violations_as_missing_evidence(self):
+        self.assertEqual(parse_answer('{"nhan": "NHU_THUOC", "dieu_luat": [9]}', 3), ("THIEU_CAN_CU", []))
+        self.assertEqual(parse_answer("không phải JSON", 3), ("THIEU_CAN_CU", []))
+        samples = [{"label": lb, "law_ids": ["x", "g"], "gold_laws": gl} for lb, gl in (("NHU_THUOC", ["g"]), ("HOP_LE", []))]
+        r = score(samples, ['{"nhan": "NHU_THUOC", "dieu_luat": [2]}', '{"nhan": "PHONG_DAI", "dieu_luat": [1]}'])
+        self.assertEqual((r["accuracy"], r["violations_flagged"], r["false_alarms"], r["cites_reference_law"]), (0.5, [1, 1], [1, 1], [1, 1]))
 
 
 if __name__ == "__main__":
